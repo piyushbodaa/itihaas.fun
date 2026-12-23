@@ -80,3 +80,29 @@ test('malformed saves cannot inject invalid moves', () => {
   const game = loadGame({ current: 'bad', runs: { [s.id]: run }, stars: { [s.id]: 8 } })
   assert.deepEqual(game, { current: null, runs: {}, stars: {} })
 })
+
+import { quests } from '../src/quests.js'
+import { films } from '../src/films.js'
+
+test('each stop has an original film, captions, interactive story and ending', () => {
+  assert.equal(films.length, stories.length)
+  assert.equal(quests.length, stories.length)
+  assert.equal(new Set(quests.map((q) => q.name)).size, stories.length)
+  assert.equal(new Set(films.map((f) => f.lines[0])).size, stories.length)
+  for (const { art, title } of stories) {
+    const q = quests[art - 1],
+      f = films[art - 1]
+    assert.ok(Object.values(q).every(Boolean), title)
+    assert.notEqual(q.first, q.second)
+    assert.equal(f.cuts.length, f.lines.length)
+    assert.ok(f.lines.every(Boolean) && f.target && f.x > 0 && f.x < 100 && f.y > 0 && f.y < 100)
+    assert.ok(f.cuts.every((cut, i) => cut < f.duration && (!i || cut > f.cuts[i - 1])))
+    assert.equal(readFileSync('public/stills/' + art + '.webp').toString('ascii', 8, 12), 'WEBP')
+    const film = readFileSync('public/film/' + art + '.mp4')
+    assert.equal(film.toString('ascii', 4, 8), 'ftyp')
+    assert.ok(
+      film.indexOf('moov') < film.indexOf('mdat') && film.includes('avc1') && film.includes('mp4a'),
+      title,
+    )
+  }
+})

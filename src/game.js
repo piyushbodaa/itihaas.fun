@@ -1,7 +1,11 @@
 // Browser version of the Game Vibes frame. The actions are semantic buttons so
 // the game is also playable on touch screens and with WebGL disabled.
+import { films } from './films.js'
+import { quests } from './quests.js'
+import { playFilm } from './cinema.js'
+import { playActivity } from './activities.js'
 import { stories } from './stories.js'
-import { main, lookup, nextChapter, fresh, stamp, loadGame, choose, complete, solved } from './campaign.js'
+import { main, lookup, nextChapter, fresh, stamp, loadGame, choose, closeStory, solved } from './campaign.js'
 import { grades, cbse, base, books, reading, unitLabel } from './sources.js'
 import { seal, icon } from './symbols.js'
 
@@ -162,6 +166,23 @@ let chapter,
   busy = false
 let soundWasOn = !_muted
 let cursor = -1
+let movie,
+  activity,
+  quest,
+  film,
+  bonus,
+  report,
+  trailer = false
+const field = $('field')
+const syncMovie = () => movie?.suspend(state !== 'playing' || popup.open || document.hidden)
+function clearScene() {
+  activity?.destroy()
+  movie?.destroy()
+  movie = activity = null
+  trailer = false
+  $('hud').hidden = false
+  $('journal').hidden = state !== 'playing'
+}
 let confetti
 
 function stars(n) {
@@ -196,6 +217,7 @@ function begin(s, restart = false) {
 }
 
 function home() {
+  clearScene()
   clearTimeout(feedbackTimer)
   busy = false
   if (popup.open) popup.close()
@@ -204,50 +226,132 @@ function home() {
 }
 
 function reset() {
+  clearScene()
+  bonus = false
   chapter ??= lookup(data.current) || main[0]
   run = data.runs[chapter.id] ??= fresh(chapter, random)
+  quest = quests[chapter.art - 1]
+  film = films[chapter.art - 1]
   selected = null
   backdrop.style.backgroundImage = 'url(' + image(chapter) + ')'
   $('chapter-info').innerHTML =
     `<div class="kicker">Class ${chapter.grade} · ${unitLabel(chapter)}</div><h2>${chapter.title}</h2>`
   $('paused').querySelector('.leave').hidden = !(seededUI && history.length > 1)
   save()
-  render()
+  // Older saves have no watched flag, including a player stuck on the first clue.
+  if (run.watched === true) render()
+  else story()
 }
 
+function story() {
+  clearScene()
+  $('hud').hidden = $('journal').hidden = true
+  movie = playFilm(field, chapter, quest, _muted, () => {
+    run.watched = true
+    save()
+    render()
+  })
+  syncMovie()
+}
+function guide(line, inner = '') {
+  return `<div class="guide"><img src="/stills/prologue-0.webp" alt="">
+    <div class="words" aria-live="polite"><div class="kicker">Mira</div><p>${line}</p></div>${inner}</div>`
+}
+function discover() {
+  if (busy || run.found >= 3 || movie) return
+  run.found++
+  save()
+  sound(540 + run.found * 62, 0.4, 'sine', 920, 0.085)
+  render()
+}
+function placeTarget() {
+  const scene = field.querySelector('.landscape')
+  if (!scene || !scene.naturalWidth || field.clientWidth === 0) return
+  const w = field.clientWidth,
+    h = field.clientHeight
+  const ratio = scene.naturalWidth / scene.naturalHeight
+  const zone = field.querySelector('.guide').getBoundingClientRect().top
+  const y = Math.min(h * 0.44, (zone + Math.min(110, h * 0.19)) * 0.5)
+  const scale = Math.max(w / ratio, h, Math.min(w * 0.72, 750) / ratio)
+  const W = scale * ratio
+  const H = scale
+  const aimX = w < 600 ? 0.5 : 0.35 + film.x * 0.003
+  // Bias the crop to the target. Fill any remaining margin with the matching blurred backdrop.
+  const tx = Math.max(
+    w * 0.13,
+    Math.min(w * 0.87, Math.max((film.x * W) / 100 + w - W, Math.min((film.x * W) / 100, w * aimX))),
+  )
+  const ty = Math.max(
+    Math.min(145, h * 0.34),
+    Math.min(zone - 65, Math.max((film.y * H) / 100 + h - H, Math.min((film.y * H) / 100, y))),
+  )
+  scene.style.cssText = `width:${W}px;height:${H}px;left:${tx - (film.x * W) / 100}px;top:${ty - (film.y * H) / 100}px`
+  const target = field.querySelector('.touch-target')
+  target.style.left = tx + 'px'
+  target.style.top = ty + 'px'
+}
+function playBeat() {
+  if (run.found === 0) {
+    const target = film.target
+    const action = chapter.art === 1 ? 'Tap the glowing deer' : 'Tap the ' + target
+    const text =
+      chapter.art === 1
+        ? 'Help me bring back the missing pages. Start with the deer on the wall.'
+        : film.lines[2]
+    field.className = 'landing'
+    field.innerHTML = `<img class="landscape" alt="" src="${image(chapter)}">
+      <button class="touch-target" data-do="discover" aria-label="${action}"><span></span>
+      <svg viewBox="0 0 44 52" aria-hidden="true"><path stroke="#3e2610" stroke-width="2" fill="#ffe2a2" d="M10 30V9a4 4 0 018 0v13a4 4 0 018 0v2a4 4 0 017 1v2q7-3 7 5c0 10-5 13-6 17H16L3 31q-2-6 3-5Z"/></svg></button>
+      ${guide(text, `<button class="plate gold" data-do="discover">${action} ${icon('next')}</button>`)}`
+    field.querySelector('img').onload = placeTarget
+    placeTarget()
+  } else if (run.found < 3) {
+    const first = run.found === 1
+    field.className = 'activity'
+    field.innerHTML = `<div class="stage">
+      ${guide(first ? quest.discovery : quest.turn)}
+      <h3 class="instruction"></h3>
+      <div class="board"></div>
+      <div class="assist" role="status"></div>
+      <button class="quiet nudge" data-do="assist">${icon('compass')} Help me</button>
+    </div>`
+    activity = playActivity({
+      root: field,
+      kind: first ? quest.first : quest.second,
+      id: chapter.art,
+      random,
+      done: discover,
+      tone: (hz) => sound(hz, 0.31, 'sine', hz * 1.15, 0.08),
+      reduced: reducedMotion.matches,
+      isActive: () => !popup.open && !document.hidden && state === 'playing',
+    })
+  } else {
+    field.className = 'decision'
+    const options = run.order[0] % 2 ? [0, 1] : [1, 0]
+    field.innerHTML = `<div class="choice">
+        ${guide(quest.question)}
+        <div class="decide">${options.map((i) => `<button data-do="${i ? 'rethink' : 'decide'}">${i ? quest.other : quest.answer} ${icon('next')}</button>`).join('')}</div>
+      </div>`
+  }
+}
 function render() {
+  clearScene()
   cursor = -1
   score = run.found
   $('score').textContent = score
-  const field = $('field')
-  field.className = run.found === 3 ? 'puzzling' : 'exploring'
-  if (run.found < 3) {
-    const stop = chapter.stops[run.found]
-    const names = [...chapter.stops.map((p) => p.item), ...chapter.decoys]
-    field.innerHTML = `<div class="markers count-${names.length}">
-      ${run.order
-        .map(
-          (
-            index,
-            slot,
-          ) => `<button class="marker spot${slot} ${index < run.found ? 'collected' : ''}" data-index="${index}" ${index < run.found ? 'disabled' : ''}>
-        <i>${index < run.found ? icon('check') : '<b></b>'}</i>
-        <span>${names[index]}</span></button>`,
-        )
-        .join('')}
-      </div>
-      <article class="narrative">
-        <div class="bar"><span class="kicker">Clue ${run.found + 1} / 3</span>${stars(stamp(run))}
-          <button data-do="journal" class="quiet hint">${icon('compass')} Hint</button></div>
-        <p>${stop.story}</p>
-        <h3>${stop.prompt}</h3>
-      </article>`
+  const kind = run.found === 1 ? quest.first : quest.second
+  const detail = run.found === 3 || (run.found > 0 && !['restore', 'brush', 'press'].includes(kind))
+  backdrop.style.backgroundImage =
+    'url(' + (detail && !bonus ? '/stills/' + chapter.art + '.webp' : image(chapter)) + ')'
+  field.className = 'puzzling'
+  if (!bonus) {
+    playBeat()
   } else if (run.matched < 3) {
     const chronological = chapter.stops[0].date
     const step = run.prompts[run.matched]
     const sorted = run.prompts.slice(0, run.matched)
     field.innerHTML = `<section class="panel puzzle">
-      <div class="bar"><span class="kicker">Final puzzle · ${run.matched + 1} / 3</span>${stars(stamp(run))}</div>
+      <div class="bar"><span class="kicker">Bonus puzzle · ${run.matched + 1} / 3</span>${stars(stamp(run))}</div>
       <h2>${chronological ? 'Restore the timeline' : 'Match the evidence'}</h2>
       <p class="mission">${chronological ? 'Select the events from earliest to latest.' : 'Which discovery belongs with this note?'}</p>
       ${chronological ? '' : `<p class="note">${chapter.stops[step].clue}</p>`}
@@ -293,25 +397,19 @@ function swap(i) {
 }
 
 function pick(node) {
-  if (state !== 'playing' || busy || node.disabled) return
+  if (state !== 'playing' || busy || node.disabled || !bonus || !node.closest('#field')) return
   if (node.dataset.tile !== undefined) return swap(Number(node.dataset.tile))
   const idx = Number(node.dataset.index)
-  const exploring = run.found < 3
   const ok = choose(run, idx)
   busy = true
   node.classList.add(ok ? 'right' : 'wrong')
   if (ok) {
     sound(540 + idx * 80, 0.46, 'sine', 780, 0.1)
     setTimeout(() => sound(900, 0.4, 'sine', 1080, 0.06), 100)
-    if (exploring) {
-      tell('Journal updated · ' + chapter.stops[idx].item)
-      score = run.found
-    } else if (chapter.stops[idx].date) {
-      tell(chapter.stops[idx].date + ' · ' + chapter.stops[idx].clue)
-    }
+    if (chapter.stops[idx].date) tell(chapter.stops[idx].date + ' · ' + chapter.stops[idx].clue)
   } else {
     sound(215, 0.22, 'triangle', 118, 0.08)
-    tell(exploring ? 'Try another marker. Your journal has a hint.' : 'Check your journal and try again.')
+    tell('Check the journal for the order and try again.')
   }
   if (solved(run)) return finish()
   save()
@@ -330,24 +428,31 @@ function pick(node) {
 
 function finish() {
   busy = false
-  complete(data, chapter)
-  save()
+  if (!bonus) {
+    if (run.found !== 3) return
+    report = run
+    closeStory(data, chapter)
+    save()
+  }
+  clearScene()
   tell('')
   const total = countDone(main)
   const won = total === main.length
   const next = nextChapter(chapter)
   score = 3
   endRound(true, {
-    title: won ? 'Journey complete' : 'Chapter complete',
-    detail: won
-      ? 'From the first stone tools to the making of the Constitution, all 46 chapters are restored.'
-      : chapter.title,
+    title: bonus ? 'Puzzle complete' : won ? 'Journey complete' : quest.name,
+    detail: won ? quest.ending + ' All 46 stories are back in Mira’s journal.' : quest.ending,
   })
-  $('stars').innerHTML = stars(stamp(run))
+  $('stars').innerHTML = stars(stamp(report))
+  $('extra').hidden = bonus
+  $('over').scrollTop = 0
   $('over-best').textContent =
-    `${total} / ${main.length} chapters · ${run.misses === 0 ? 'Perfect run' : 'Best ' + data.stars[chapter.id] + ' / 3'}`
+    `${total} / ${main.length} chapters · ${report.misses === 0 ? 'Perfect run' : 'Best ' + data.stars[chapter.id] + ' / 3'}`
   $('results').innerHTML =
+    '<details><summary>What we learned</summary>' +
     chapter.stops.map((p) => `<div><b>${p.date || p.item}</b><span>${p.clue}</span></div>`).join('') +
+    '</details>' +
     outside(reading(chapter), chapter.optional ? 'CBSE outline' : 'Read the NCERT chapter')
   $('advance').textContent = won
     ? 'Return to menu'
@@ -356,6 +461,10 @@ function finish() {
         ? 'Next chapter'
         : 'Start class ' + next.grade
       : 'Find missed chapters'
+  $('memory-photo').src = '/stills/' + (won ? 48 : chapter.art) + '.webp'
+  $('over').style.background = won
+    ? 'linear-gradient(#00151860,#00151899),url(/stills/48.webp) center/cover'
+    : ''
   if (next) new Image().src = image(next)
   confetti?.()
   ;[523, 659, 784, 1046].forEach((hz, i) => setTimeout(() => sound(hz, 0.8, 'sine', hz, 0.09), i * 115))
@@ -368,6 +477,7 @@ function dialog(label, html, cls = '') {
   popup.innerHTML = `<div class="dialog-heading"><h2 id="popup-title">${label}</h2>
     <button class="circle" aria-label="Close" data-do="close">${icon('close')}</button></div>${html}`
   if (!popup.open) popup.showModal()
+  syncMovie()
   popup.scrollTop = 0
 }
 
@@ -404,7 +514,7 @@ function journal() {
     `
     <p class="kicker">Class ${chapter.grade} · ${unitLabel(chapter)}</p>
     <h3>${chapter.title}</h3>
-    ${run.found < 3 ? `<div class="note"><b>Hint</b> · ${chapter.stops[run.found].clue}</div>` : ''}
+    <div class="note"><b>${quest.name}</b> · ${film.lines.join(' ')}</div>
     <div class="records">${chapter.stops
       .slice(0, run.found)
       .map(
@@ -412,7 +522,7 @@ function journal() {
       <summary>${p.item}${p.date ? ' · ' + p.date : ''}</summary><p>${p.story}</p></details>`,
       )
       .join('')}</div>
-    ${run.found ? '' : '<p>Your discoveries will appear here as you solve clues.</p>'}
+    ${run.found ? '' : '<p>Tap the glowing object to begin.</p>'}
     <p>${books[chapter.book]} · ${outside(reading(chapter), chapter.optional ? 'CBSE outline' : 'Official PDF')}</p>
     <div class="inline"><button class="quiet" data-do="help">${icon('help')} How to play</button><button class="quiet" data-do="close">Back to game ${icon('next')}</button></div>`,
   )
@@ -423,7 +533,7 @@ function sources() {
     'Books & sources',
     `
   <div class="records">
-  <p>Itihaas follows the history and cultural heritage chapters of NCERT’s English school books in their published order. The stories are condensed in original words. The scenes are imaginative illustrations. This independent project has no affiliation with NCERT or CBSE.</p>
+  <p>Itihaas follows the history and cultural heritage chapters of NCERT’s English school books in their published order. The stories are condensed in original words. Mira, the compass, conversations and illustrated scenes are fictional. The historical notes in the journal link to the readings. The introductory films use generated artwork and voices. This independent project has no affiliation with NCERT or CBSE.</p>
   <p>Earlier primary grades explore people, places and heritage within <em>The World Around Us</em>. The dedicated sequence begins with Class 6, Chapter 4. History becomes a separate senior secondary subject in Classes 11–12. University courses have their own syllabi.</p>
   <p>${outside('https://cbseacademic.nic.in/curriculum_2027.html', 'CBSE 2026–27 curriculum')} · ${outside('https://ncert.nic.in/textbook.php', 'NCERT catalogue')}</p>
   ${grades
@@ -454,6 +564,7 @@ function sources() {
 }
 
 function refreshSound() {
+  movie?.mute(_muted)
   soundWasOn = !_muted
   $('sound').innerHTML = icon(_muted ? 'mute' : 'sound')
   $('sound').title = _muted ? 'Enable sound' : 'Mute sound'
@@ -466,6 +577,38 @@ function fullIcon() {
 }
 
 const actions = {
+  trailer() {
+    clearScene()
+    trailer = true
+    chapter = main[0]
+    $('hud').hidden = true
+    movie = playFilm(field, chapter, quests[0], _muted, home, true)
+    show('playing')
+  },
+  discover,
+  assist: () => activity?.help(),
+  rethink() {
+    if (run.found !== 3 || bonus) return
+    run.misses++
+    save()
+    field.querySelector('.words p').textContent = quest.retry
+    field.querySelector('[data-do="rethink"]').disabled = true
+    field.querySelector('[data-do="decide"]').classList.add('suggest')
+    sound(250, 0.3, 'triangle', 155, 0.06)
+  },
+  decide: () => finish(),
+  extra() {
+    bonus = true
+    run = fresh(chapter, random)
+    run.found = 3
+    selected = null
+    show('playing')
+    render()
+  },
+  'replay-film'() {
+    show('playing')
+    story()
+  },
   begin: () => begin(lookup(data.current) || main[0]),
   next: () =>
     countDone(main) === main.length
@@ -513,6 +656,10 @@ function build() {
   document.querySelectorAll('[data-seal]').forEach((el) => (el.innerHTML = seal()))
   refreshSound()
   document.addEventListener('fullscreenchange', fullIcon)
+  popup.addEventListener('close', syncMovie)
+  document.addEventListener('visibilitychange', syncMovie)
+  addEventListener('resize', placeTarget)
+  document.fonts.ready.then(placeTarget)
   document.addEventListener('pointerdown', _unlockSound)
   document.addEventListener('click', (e) => {
     const node = e.target.closest('button')
@@ -541,9 +688,12 @@ function build() {
 }
 
 function update() {
-  if (!_stepPressed.size || popup.open || busy) return
-  const buttons = [...$('field').querySelectorAll('button[data-index]:enabled,button[data-tile]')]
-  const across = run.matched === 3 ? run.tiles.length / 2 : 1
+  if (popup.open || busy) return
+  activity?.update(STEP)
+  if (!_stepPressed.size) return
+  if (movie && wasPressed('action')) return movie.toggle()
+  const buttons = [...field.querySelectorAll('button:enabled:not(.nudge)')]
+  const across = bonus && run.matched === 3 ? run.tiles.length / 2 : 1
   const move = wasPressed('right')
     ? 1
     : wasPressed('left')
@@ -557,7 +707,7 @@ function update() {
     const previous = buttons.indexOf(document.activeElement)
     cursor = previous === -1 ? 0 : (previous + move + buttons.length) % buttons.length
     buttons[cursor]?.focus()
-  } else if (wasPressed('action')) buttons[0]?.focus()
+  } else if (wasPressed('action')) buttons[0]?.click()
 }
 function screenInput(key) {
   if (popup.open) return true
@@ -581,7 +731,11 @@ function show(next) {
   const playing = next === 'playing'
   $('game').hidden = !playing && next !== 'paused'
   $('game').inert = !playing
-  $('journal').hidden = $('pause').hidden = !playing
+  $('pause').hidden = !playing
+  $('journal').hidden = !playing || !!movie
+  $('paused').querySelector('[data-do=restart]').hidden = trailer
+  $('replay-story').hidden = !!movie || !!bonus
+  syncMovie()
   $('full').hidden = playing || !document.fullscreenEnabled
   $('tools').hidden = !playing && next !== 'title'
   document.body.dataset.view = next
@@ -595,7 +749,8 @@ function show(next) {
         : 'Begin Journey'
   }
   if (next !== 'playing') tell('')
-  if (next === 'paused') $('pause-detail').textContent = chapter.title
+  if (playing) requestAnimationFrame(placeTarget)
+  if (next === 'paused') $('pause-detail').textContent = trailer ? 'Opening film' : chapter.title
   if (next === 'help') $('help').scrollTop = 0
 
   for (const id of ['title', 'paused', 'over', 'help'])
@@ -607,7 +762,7 @@ function startRound() {
   _stepPressed.clear() // the key that started the round is not its first move
 
   show('playing')
-  sound(380, 0.3, 'sine', 640, 0.08)
+  if (!movie) sound(380, 0.3, 'sine', 640, 0.08)
 }
 
 function endRound(won, { title, detail } = {}) {

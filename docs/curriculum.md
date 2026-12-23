@@ -1,6 +1,6 @@
 # Itihaas reading guide · 2026–27
 
-The game follows published NCERT chapter order. This means players visit some periods twice and travel back in time at the start of later books. Each expedition selects three linked investigations. The words, search prompts, choices and artwork are original game material. Use the PDF links below to read the full chapters, examples and exercises.
+The game follows published NCERT chapter order. This means players visit some periods twice and travel back in time at the start of later books. Each illustrated expedition combines a guided discovery and two activities with a decision. The field journal holds three historical notes per chapter. Mira, the magical journal and the individual encounters are fictional framing devices. The words, search prompts, choices and artwork are original game material. Use the PDF links below to read the full chapters, examples and exercises.
 
 ## Scope
 

@@ -1,0 +1,150 @@
+// Keep text on the page so it scales independently of the movie on phones.
+// The same transcript doubles as a user-paced storyboard if video can't play.
+import { icon } from './symbols.js'
+import { films } from './films.js'
+import { unitLabel } from './sources.js'
+
+export function playFilm(field, chapter, quest, muted, done, preview = false) {
+  const id = chapter.art
+  const { lines, cuts, duration } = films[id - 1]
+  const wide = '/scenes/' + id + '.webp'
+  const slides =
+    id === 1
+      ? [0, 1, 2, 3].map((i) => '/stills/prologue-' + i + '.webp').concat(wide)
+      : [wide, '/stills/' + id + '.webp', wide]
+  field.className = 'cinema'
+  field.innerHTML = `
+    <div class="shot"><video playsinline disablepictureinpicture preload="auto" poster="${slides[0]}" aria-label="${quest.name}"></video></div>
+    <div class="film-name"><div class="kicker">Class ${chapter.grade} · ${unitLabel(chapter)}</div><h2>${quest.name}</h2></div>
+    <div class="subtitle-track"><span class="kicker">${id === 1 || id === 47 ? 'Mira' : 'From the journal'}</span><div aria-live="polite" aria-atomic="true"></div></div>
+    <div class="transport">
+      <button class="circle toggle-film"></button>
+      <button class="circle again" title="Replay story" aria-label="Replay story">${icon('restart')}</button>
+      <progress aria-label="Story progress" max="${duration}" value="0"></progress>
+      <button class="quiet skip">${preview ? 'Back to menu' : 'Skip story'} ${icon('next')}</button>
+    </div>`
+  const get = (s) => field.querySelector(s)
+  const video = get('video'),
+    play = get('.toggle-film'),
+    skip = get('.skip'),
+    captions = get('.subtitle-track div')
+  const progress = get('progress')
+  let active = true,
+    suspended = false,
+    paused = false,
+    slide = -1,
+    manual = false,
+    timer,
+    wait
+  function caption(i) {
+    if (slide === i) return
+    slide = i
+    video.style.objectPosition =
+      i >= (id === 1 ? 3 : lines.length - 1) ? films[id - 1].x + '% center' : 'center'
+    captions.textContent = lines[i]
+  }
+  function controls() {
+    const label = paused ? 'Play video' : 'Pause video'
+    play.innerHTML = icon(paused ? 'play' : 'pause')
+    play.setAttribute('aria-label', label)
+    play.title = label
+  }
+  function still(i) {
+    caption(i)
+    video.poster = slides[id === 1 ? [0, 2, 3, 4, 4][i] : i]
+    progress.value = cuts[i]
+    play.innerHTML =
+      (i === lines.length - 1 ? (preview ? 'Main menu' : 'Start playing') : 'Continue') + ' ' + icon('next')
+  }
+  function fallback() {
+    if (manual || !active) return
+    manual = true
+    video.pause()
+    video.removeAttribute('src')
+    video.load()
+    play.className = 'toggle-film text-play'
+    play.removeAttribute('aria-label')
+    play.removeAttribute('title')
+    field.classList.add('fallback')
+    still(Math.max(0, slide))
+  }
+  function timeout() {
+    clearTimeout(wait)
+    wait = setTimeout(() => {
+      if (!suspended && !paused) fallback()
+    }, 5000)
+  }
+  function sync() {
+    if (manual || !active) return
+    if (video.ended && !suspended) return end()
+    if (paused || suspended) {
+      clearTimeout(wait)
+      video.pause()
+    } else {
+      timeout()
+      video.play().catch((err) => {
+        if (!active || suspended || manual || err.name === 'AbortError') return
+        if (err.name === 'NotAllowedError' && !video.muted) {
+          video.muted = true
+          sync()
+        } else fallback()
+      })
+    }
+    controls()
+  }
+  function update() {
+    if (!active || manual) return
+    const time = video.currentTime
+    progress.value = time
+    caption(cuts.findLastIndex((c) => c <= time))
+    timer = requestAnimationFrame(update)
+  }
+  function end() {
+    if (active && !suspended) done()
+  }
+  function toggle() {
+    if (manual) slide === lines.length - 1 ? end() : still(slide + 1)
+    else {
+      paused = !paused
+      sync()
+    }
+  }
+  get('.again').onclick = () => {
+    if (manual) return still(0)
+    video.currentTime = 0
+    paused = false
+    sync()
+  }
+  play.onclick = toggle
+  skip.onclick = end
+  video.onclick = toggle
+  video.muted = muted
+  video.onended = end
+  video.onerror = fallback
+  video.onplaying = () => clearTimeout(wait)
+  video.onwaiting = timeout
+  video.src = '/film/' + id + '.mp4'
+  update()
+  sync()
+  return {
+    toggle,
+    mute(value) {
+      video.muted = value
+    },
+    suspend(value) {
+      if (suspended !== value) {
+        suspended = value
+        sync()
+      }
+    },
+    destroy() {
+      active = false
+      clearTimeout(wait)
+      cancelAnimationFrame(timer)
+      video.onerror = video.onended = video.onwaiting = video.onplaying = null
+      video.pause()
+      video.removeAttribute('src')
+      video.load()
+    },
+  }
+}

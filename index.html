@@ -6,7 +6,7 @@
     <title>Itihaas · A Journey Through Time</title>
     <meta
       name="description"
-      content="A browser adventure through NCERT history for Classes 6–12. Find clues, piece together timelines and restore illustrated scenes."
+      content="Travel through NCERT history for Classes 6–12 with Mira. Restore the missing pages of her grandmother’s journal through games and choices."
     />
     <meta name="theme-color" content="#03292d" />
     <link rel="icon" href="/icon.svg" type="image/svg+xml" />
@@ -22,13 +22,16 @@
           <h1>Itihaas</h1>
           <div class="subtitle">A Journey Through Time</div>
           <div class="actions">
-            <button id="begin" class="plate gold" data-do="begin"
-              ><span data-icon="play"></span><span id="begin-label">Begin Journey</span></button
-            >
-            <button id="select" class="plate" data-do="chapters"
-              ><span data-icon="map"></span>Select Chapter</button
-            >
-            <button class="quiet learn" data-do="help"><span data-icon="help"></span>How to Play</button>
+            <button id="begin" class="plate gold" data-do="begin">
+              <span data-icon="play"></span><span id="begin-label">Begin Journey</span>
+            </button>
+            <button id="select" class="plate" data-do="chapters">
+              <span data-icon="map"></span>Select Chapter
+            </button>
+            <div class="menu-links">
+              <button class="quiet learn" data-do="trailer"><span data-icon="play"></span>Watch Intro</button>
+              <button class="quiet learn" data-do="help"><span data-icon="help"></span>How to Play</button>
+            </div>
           </div>
         </div>
         <footer>
@@ -40,61 +43,72 @@
       </div>
       <div id="game" hidden>
         <header id="hud">
-          <button class="circle" data-do="chapters" aria-label="Select chapter" title="Select chapter"
-            ><span data-icon="map"></span
-          ></button>
+          <button class="circle" data-do="chapters" aria-label="Select chapter" title="Select chapter">
+            <span data-icon="map"></span>
+          </button>
           <div id="chapter-info"></div>
         </header>
         <div id="field"></div>
       </div>
-      <div id="paused" class="screen veil"
-        ><div class="panel small">
-          <div data-seal></div><h2>Journey paused</h2>
+      <div id="paused" class="screen veil">
+        <div class="panel small">
+          <div data-seal></div>
+          <h2>Journey paused</h2>
           <p id="pause-detail"></p>
           <button class="plate gold" data-do="resume">Resume</button>
+          <button id="replay-story" class="plate" data-do="replay-film">Replay story</button>
           <button class="plate" data-do="restart">Restart chapter</button>
           <button class="quiet" data-do="home">Main menu</button>
           <p class="leave fine" hidden>Press Q to go back to Game Vibes</p>
-        </div></div
-      >
-      <div id="over" class="screen veil"
-        ><div class="panel small">
-          <div class="award" data-seal></div>
+        </div>
+      </div>
+      <div id="over" class="screen veil">
+        <div class="panel small">
+          <div class="memory">
+            <img id="memory-photo" alt="" />
+            <div class="award" data-seal></div>
+          </div>
           <div id="stars"></div>
           <div class="kicker" id="over-best"></div>
-          <h2 id="over-title"></h2><p id="over-detail"></p>
+          <h2 id="over-title"></h2>
+          <p id="over-detail"></p>
           <div id="results"></div>
           <button id="advance" class="plate gold" data-do="next"></button>
+          <button id="extra" class="plate" data-do="extra">Bonus puzzle</button>
           <button class="plate" data-do="chapters">Select Chapter</button>
-          <div class="inline"
-            ><button class="quiet" data-do="restart">Replay</button
-            ><button class="quiet" data-do="home">Main menu</button></div
-          >
-        </div></div
-      >
-      <div id="help" class="screen veil"
-        ><div class="panel small">
+          <div class="inline">
+            <button class="quiet" data-do="restart">Replay</button
+            ><button class="quiet" data-do="home">Main menu</button>
+          </div>
+        </div>
+      </div>
+      <div id="help" class="screen veil">
+        <div class="panel small">
           <h2>How to play</h2>
           <div class="instructions">
-            <p
-              ><b>Explore.</b> Read each passage, then select the marker that answers the gold clue. Find three
-              clues to open the final puzzle.</p
-            >
-            <p
-              ><b>Reconstruct.</b> Match the evidence or order events from earliest to latest. At the end of
-              each class, swap pairs of tiles to restore a painting.</p
-            >
-            <p
-              ><b>Collect stars.</b> A perfect chapter earns three. Each mistake costs one, down to one star.
-              Open your journal for hints. Your best results and unfinished chapters stay in this browser.</p
-            >
-            <p class="keys"
-              >Use the arrow keys or WASD to move, Enter or Space to choose, Esc to pause and M for sound.</p
-            >
+            <p>
+              <b>Join Mira.</b> Her grandmother’s journal has gone blank. Each chapter starts with a short
+              film. Use the controls to pause, replay or skip it.
+            </p>
+            <p>
+              <b>Touch the glow.</b> Tap the highlighted object or the gold button. Follow Mira’s instructions
+              to recover the next two pages. Use Help me for a free move.
+            </p>
+            <p>
+              <b>Make a choice.</b> Act on what you discovered. Choose correctly the first time for three
+              stars. Your journal holds the history behind each story.
+            </p>
+            <p>
+              Move on or play the bonus puzzle. This browser saves each completed activity and your best
+              stars.
+            </p>
+            <p class="keys">
+              Use the arrow keys or WASD to move, Enter or Space to choose, Esc to pause and M for sound.
+            </p>
           </div>
           <button class="plate gold" data-do="close-help">Got it</button>
-        </div></div
-      >
+        </div>
+      </div>
       <nav id="tools" aria-label="Game controls">
         <button
           class="circle"
@@ -103,17 +117,18 @@
           aria-label="Open journal"
           title="Journal and hints"
           hidden
-          ><span data-icon="book"></span><span id="score">0</span>/3</button
         >
-        <button class="circle" id="sound" data-do="sound" aria-label="Mute sound"
-          ><span data-icon="sound"></span
-        ></button>
-        <button class="circle" id="full" data-do="full" title="Full screen" aria-label="Full screen"
-          ><span data-icon="expand"></span
-        ></button>
-        <button class="circle" id="pause" data-do="pause" title="Pause" aria-label="Pause" hidden
-          ><span data-icon="pause"></span
-        ></button>
+          <span data-icon="book"></span><span id="score">0</span>/3
+        </button>
+        <button class="circle" id="sound" data-do="sound" aria-label="Mute sound">
+          <span data-icon="sound"></span>
+        </button>
+        <button class="circle" id="full" data-do="full" title="Full screen" aria-label="Full screen">
+          <span data-icon="expand"></span>
+        </button>
+        <button class="circle" id="pause" data-do="pause" title="Pause" aria-label="Pause" hidden>
+          <span data-icon="pause"></span>
+        </button>
       </nav>
     </main>
     <dialog id="popup" aria-labelledby="popup-title"></dialog>

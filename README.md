@@ -7,18 +7,20 @@
 
 [![Looking across a river towards an Indian hill fort at sunset](public/journey.webp)](https://itihaas.fun)
 
-A traveller enters a rock shelter. A painted deer, a flake of stone and a grain of cereal open up different ways of knowing the past. The journey ends in the Constituent Assembly, where the evidence includes speeches, proposals and the Constitution itself.
+Every page of Mira’s grandmother’s journal has gone blank. A brass compass whisks you both into a rock shelter where one painted deer has begun to glow. Touch it to bring the first page back.
 
 **Itihaas** is a free, illustrated history game for the browser. It follows the English NCERT school sequence for 2026–27, with original writing and direct links to the readings. It is an independent project.
 
 ## Play
 
-- Choose **Begin Journey** or jump to a specific class and chapter. Each chapter has three clues, a field journal and a puzzle.
-- Pick the marker that fits the passage. Match the evidence or put events in chronological order. In the last chapter of each class, swap tiles to restore the painting.
-- A perfect chapter earns three stars. Each miss costs one down to a minimum of one. Use hints freely and replay to improve your best score.
-- Use touch, mouse or the keyboard. Use arrows or WASD to select a marker, Enter or Space to choose, Tab for other controls, Esc to pause or close, M for sound and ? for help.
+- Choose **Begin Journey** or pick any chapter. A short narrated film introduces each story. Pause, replay or skip with the on-screen controls. **Watch Intro** plays the opening independently of your save.
+- Touch the glowing detail or use the gold button. Follow Mira’s directions to make two more discoveries. Brush away dust, plant grain, connect waterways, guide a traveller, match cards, weave threads, repeat a pattern, time a press or repair a picture. **Help me** makes one move for you.
+- Decide how to finish the story. A first-try answer earns three stars. A mistake reveals an explanation and a second chance. Check the field journal for longer readings.
+- Continue to the next chapter or play a bonus puzzle. Match evidence or put events in order. At the end of each class there’s also a painting to restore.
+- Use touch, mouse or the keyboard. Use arrows or WASD to focus a control, Enter or Space to choose, Tab for other controls, Esc to pause or close, M for sound and ? for help. Space also brushes dust away. Reduced motion simplifies the timing challenge.
+- Each film loads on demand with English captions. If video playback fails, step through the illustrated story at your own pace.
 
-Saves stay in the current browser on this device. No account, advertising or analytics. Clearing site data clears progress.
+The browser saves your completed activities and best stars on this device. An unfinished individual activity or bonus puzzle starts again after a reload. No account, advertising or analytics. Clearing site data clears progress.
 
 | Class | Main chapters | Route |
 | --- | ---: | --- |
@@ -57,4 +59,4 @@ Vite emits static files in `dist/`. Serve them at the root of a site. The applic
 
 Contributions to history, translation, gameplay and accessibility are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md). To report an error, [open a historical correction](https://github.com/piyushbodaa/itihaas.fun/issues/new?template=history.yml) with the source and page.
 
-Original project contributions are offered under the [MIT license](LICENSE). The game frame draws on [Omarchy Game Vibes](https://github.com/basecamp/omarchy). Font, Three.js and Omarchy notices are in [public/licenses](public/licenses). [Illustration prompts and provenance](docs/art.md) document the generated scenes. The linked NCERT and CBSE materials retain their respective rights and are outside the project license. NCERT and CBSE have not endorsed this game.
+Original project contributions are offered under the [MIT license](LICENSE). The game frame draws on [Omarchy Game Vibes](https://github.com/basecamp/omarchy). Font, Three.js and Omarchy notices are in [public/licenses](public/licenses). [Illustration prompts and provenance](docs/art.md) document the generated scenes. The [chapter film guide](docs/films.md) includes the new art prompts, audio credits and renderer instructions. The linked NCERT and CBSE materials retain their respective rights and are outside the project license. NCERT and CBSE have not endorsed this game.

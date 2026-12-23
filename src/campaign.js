@@ -73,6 +73,12 @@ export function choose(r, i) {
 export function complete(game, s) {
   const run = game.runs[s.id]
   if (!run || !solved(run)) return
+  closeStory(game, s)
+}
+
+export function closeStory(game, s) {
+  const run = game.runs[s.id]
+  if (!run || run.found !== 3) return
   game.stars[s.id] = Math.max(game.stars[s.id] || 0, stamp(run))
   delete game.runs[s.id]
   game.current = nextChapter(s)?.id || main.find((c) => !game.stars[c.id])?.id || null
