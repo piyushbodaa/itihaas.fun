@@ -150,8 +150,21 @@ const tones = {
   slam: [91, 35],
   fail: [208, 44],
 }
+const actionIcons = {
+  Strike: '<path d="M4 20 19 5m-7 13L6 12m4-2 7-7h4v4l-7 7"/>',
+  Inspect: '<circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/>',
+  'Read trace': '<circle cx="12" cy="12" r="9"/><path d="m6 18 4-8 8-4-4 8z"/>',
+  Speak: '<path d="M21 12a8 8 0 0 1-11.5 7.2L4 20l1.1-4.4A8 8 0 1 1 21 12Z"/>',
+  Confirm: '<path d="m4 12 5 5L20 6" stroke-width="2.4"/>',
+  Ignite: '<path d="M12 3c2 3.5 5 5.5 5 9.5a5 5 0 0 1-10 0c0-2 .9-3.9 2.2-5.4.2 1.6 1 2.4 1.8 2.4.6-2.2 1-4.2 1-6.5Z"/>',
+  Turn: '<path d="M3 12a9 9 0 1 0 3-6.7L3 8m0-5v5h5"/>',
+  Touch: '<circle cx="12" cy="12" r="4"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3"/>',
+  Collect: '<path d="M12 4v11m-4-4 4 4 4-4M5 19h14"/>',
+  Deliver: '<path d="M12 19V5m-5 5 5-5 5 5M5 20h14"/>',
+  Boost: '<path d="m4 5 7 7-7 7m8-14 7 7-7 7"/>',
+}
 const music = {}
-function soundtrack() {
+function soundtrack(signal) {
   for (const key of ['hills', 'shades']) {
     if (!music[key]) {
       const a = (music[key] = new Audio('/score/' + key + '.mp3'))
@@ -159,18 +172,33 @@ function soundtrack() {
       a.volume = 0
     }
   }
-  let last
+  let pending = null,
+    blocked = false
+  const unblock = () => {
+    blocked = false
+  }
+  window.addEventListener('pointerdown', unblock, { signal })
+  window.addEventListener('keydown', unblock, { signal })
   return (track, dt) => {
     for (const [key, a] of Object.entries(music)) {
       const active = key === track
-      if (active && last !== track) a.play().catch(() => {})
+      if (active && a.paused && pending !== key && !blocked) {
+        pending = key
+        a.play()
+          .then(() => {
+            if (pending === key) pending = null
+          })
+          .catch(() => {
+            blocked = true
+            if (pending === key) pending = null
+          })
+      }
       a.volume += ((active ? 0.31 : 0) - a.volume) * Math.min(dt * 3, 1)
       if (!track || (!active && a.volume < 0.002)) {
         a.pause()
         a.volume = 0
       }
     }
-    last = track
   }
 }
 const mark =
@@ -216,7 +244,10 @@ export function playWorld(root, chapter, run, opts) {
     energy = get('.charge i'),
     meter = get('.progress-line')
   const input = controls(root)
-  const score = soundtrack()
+  const scoreAbort = new AbortController()
+  const score = soundtrack(scoreAbort.signal)
+  const useSvg = use.querySelector('svg')
+  let lastIcon = ''
   let renderer,
     world,
     leg,
@@ -270,8 +301,12 @@ export function playWorld(root, chapter, run, opts) {
       }
     }
     get('[data-control=jump]').hidden = w.verb === 'sail'
-    cast.hidden = dodge.hidden = ['sail', 'ride'].includes(w.verb)
-    get('[data-control=dodge] b').textContent = ['ride', 'sail'].includes(w.verb) ? 'Boost' : 'Dodge'
+    const canCast = ['fight', 'boss', 'guard', 'recover', 'sneak', 'scan', 'signal'].includes(w.verb)
+    cast.hidden = !canCast
+    dodge.hidden = false
+    const dodgeLabel = ['ride', 'sail'].includes(w.verb) ? 'Boost' : 'Dodge'
+    get('[data-control=dodge] b').textContent = dodgeLabel
+    dodge.setAttribute('aria-label', dodgeLabel)
   }
   function draw(dt) {
     const v = w.verb,
@@ -338,10 +373,20 @@ export function playWorld(root, chapter, run, opts) {
       pace = w.motion + (v === 'sail' ? 3.7 : v === 'ride' ? 2.27 : 1.84)
     }
     life.style.width = 100 * clamp(p.hp / w.maxHp, 0, 1) + '%'
-    energy.style.width = 100 * clamp(1 - w.recall / 1.65, 0, 1) + '%'
-    fmt(get('[data-control=use] b'), w.prompt)
-    if (use.ariaLabel !== w.prompt) use.setAttribute('aria-label', w.prompt)
-    use.classList.toggle('ready', reach || w.nearbyRelic || battle(v) || w.prompt === 'Cast')
+    energy.style.width = 100 * clamp(1 - w.recall / w.recallMax, 0, 1) + '%'
+    const showUse = Boolean(w.prompt && w.prompt !== 'Cast')
+    use.hidden = !showUse
+    if (showUse) {
+      fmt(get('[data-control=use] b'), w.prompt)
+      if (use.ariaLabel !== w.prompt) use.setAttribute('aria-label', w.prompt)
+      const svgPath = actionIcons[w.prompt] || actionIcons.Strike
+      if (lastIcon !== svgPath) {
+        lastIcon = svgPath
+        useSvg.innerHTML = svgPath
+      }
+    }
+    use.classList.toggle('ready', reach || w.nearbyRelic || battle(v) || w.threat)
+    cast.classList.toggle('ready', w.prompt === 'Cast')
     cast.classList.toggle('spent', w.recall > 0)
     dodge.classList.toggle('spent', w.cool > 0)
     const strong =
@@ -379,7 +424,7 @@ export function playWorld(root, chapter, run, opts) {
     const move = touch() ? 'Drag the stick to move' : 'W A S D   /   Arrows   ·   Move'
     const key = touch() ? 'Tap ' : 'E   ·   '
     let guide = touch() ? move : 'WASD   Move     ·     Drag   Look'
-    if (battle(v) || (v === 'recover' && !reach))
+    if (battle(v) || (v === 'recover' && (!reach || w.threat)))
       guide = touch() ? 'Hold Strike  ·  Dodge on red' : 'Hold E to strike   ·   Shift to dodge'
     else if (v === 'leap')
       guide = touch() ? 'Tap Jump two strides before the log' : 'Space   ·   Jump over the obstacle'
@@ -430,10 +475,14 @@ export function playWorld(root, chapter, run, opts) {
       (v === 'choose' && !reach && !behind) ||
       (battle(v) && distance(p, t) < 5.5)
     if (!dest.hidden) {
-      const cx = clamp(aim.x, 39, width - 39),
-        cy = clamp(aim.y, height * 0.23, height * 0.734)
+      const rawX = aim.behind ? width - aim.x : aim.x
+      const rawY = aim.behind ? height * 0.734 : aim.y
+      const obj = get('.objective').getBoundingClientRect()
+      const minY = rawX < obj.right + 28 ? Math.max(height * 0.23, obj.bottom + 26) : height * 0.23
+      const cx = clamp(rawX, 39, width - 39),
+        cy = clamp(rawY, minY, height * 0.734)
       dest.style.transform = 'translate(-50%, -50%) translate(' + cx + 'px,' + cy + 'px)'
-      const arrow = behind ? '↓ ' : aim.x < 30 ? '← ' : aim.x > width - 30 ? '→ ' : ''
+      const arrow = behind || aim.behind ? '↓ ' : rawX < 30 ? '← ' : rawX > width - 30 ? '→ ' : ''
       fmt(dist, arrow + Math.round(distance(p, t)) + ' m')
     }
     if (!fork.hidden)
@@ -462,6 +511,7 @@ export function playWorld(root, chapter, run, opts) {
     },
     destroy() {
       score(null, 1)
+      scoreAbort.abort()
       input.destroy()
       renderer.destroy()
       root.innerHTML = ''

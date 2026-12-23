@@ -64,6 +64,7 @@ export function view(field, w, reduced) {
     transparent: true,
     opacity: 0.74,
   })
+  const sharedMats = new Set([...Object.values(mats), blobMat])
   function blob(parent, size) {
     const o = new T.Mesh(new T.PlaneGeometry(size * 2.4, size * 1.62), blobMat)
     parent.add(o)
@@ -184,7 +185,7 @@ export function view(field, w, reduced) {
   function draw(dt, yaw, tilt) {
     fit()
     if (leg !== w.leg || body !== w.points) {
-      if (leg) release(legRoot)
+      if (leg) release(legRoot, true, sharedMats)
       leg = w.leg
       body = w.points
       legRoot = group(scene)

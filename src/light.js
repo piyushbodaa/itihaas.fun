@@ -64,8 +64,14 @@ export function buildLights(rng) {
   const dummy = new THREE.Object3D()
   let launch = -10000,
     velocities = [],
-    last = 0
-  renderer.setAnimationLoop((now) => {
+    last = 0,
+    running = false
+  const popup = document.getElementById('popup')
+  const shouldRun = () =>
+    !document.hidden &&
+    !popup?.open &&
+    (document.body.dataset.view === 'title' || (performance.now() - launch) / 1000 < 2.8)
+  const tick = (now) => {
     if (now - last < 1000 / 30) return
     const dt = Math.min((now - last) / 1000, 0.1)
     last = now
@@ -80,11 +86,13 @@ export function buildLights(rng) {
       })
       pieces.instanceMatrix.needsUpdate = true
     }
-    if (!pieces.visible && document.body.dataset.view !== 'title') {
-      if (!canvas.hidden) canvas.hidden = true
+    if (!shouldRun()) {
+      stop()
       return
     }
     canvas.hidden = false
+    const onTitle = document.body.dataset.view === 'title'
+    sparks.material.opacity = onTitle ? 0.83 : 0.83 * Math.max(0, Math.min(1, (2.8 - t) / 0.4))
     for (let i = 0; i < drifting.length; i++) {
       const p = i * 3
       coords[p] += Math.sin(now * 0.0009 + i) * dt * 0.06
@@ -93,9 +101,31 @@ export function buildLights(rng) {
     }
     dust.attributes.position.needsUpdate = true
     renderer.render(scene, camera)
-  })
+  }
+  function start() {
+    if (running || !shouldRun()) return
+    running = true
+    last = performance.now()
+    renderer.setAnimationLoop(tick)
+  }
+  function stop() {
+    if (running) {
+      running = false
+      renderer.setAnimationLoop(null)
+    }
+    if (document.body.dataset.view !== 'title' && !pieces.visible) canvas.hidden = true
+  }
+  const sync = () => (shouldRun() ? start() : stop())
+  new MutationObserver(sync).observe(document.body, { attributes: true, attributeFilter: ['data-view'] })
+  document.addEventListener('visibilitychange', sync)
+  if (popup) {
+    new MutationObserver(sync).observe(popup, { attributes: true, attributeFilter: ['open'] })
+    popup.addEventListener('close', sync)
+  }
+  sync()
   return () => {
     velocities = Array.from({ length: pieces.count }, () => [(rng() - 0.5) * 13, 2 + rng() * 7, rng() * 2 - 1])
     launch = performance.now()
+    start()
   }
 }

@@ -27,7 +27,7 @@ const PALETTE = themed({
   orange: '#eb927b',
 })
 const formatScore = (value) => Math.floor(value).toLocaleString()
-const KEY_REPEAT = true
+const KEY_REPEAT = false
 
 // omarchy-games-vibes-launch opens the game as index.html#palette=<the current theme as JSON>, and
 // `omarchy agent look page --theme` does the same for another theme. #seed=1 replays the same round.
@@ -113,11 +113,17 @@ const _held = new Map(),
 let _inStep = false
 const wasPressed = (action) => ACTIONS[action].some((key) => (_inStep ? _stepPressed : _pressed).has(key))
 addEventListener('keydown', (event) => {
-  if (event.altKey || event.ctrlKey || event.metaKey || $('popup').open) return
+  if (event.altKey || event.ctrlKey || event.metaKey) return
+  if (event.repeat && (event.code === 'Space' || event.key === 'Enter')) {
+    event.preventDefault()
+    return
+  }
+  if ($('popup').open) return
   if (
     ['Space', 'Enter'].includes(event.code) &&
     event.target.closest('button,a') &&
     (!world ||
+      movie ||
       state !== 'playing' ||
       (event.target.matches(':focus-visible') && event.target.closest('.conversation')))
   )
@@ -183,6 +189,7 @@ let movie,
   report,
   trailer = false
 const field = $('field')
+const cinemaLayer = $('cinema-layer')
 const syncMovie = () => {
   const stopped = state !== 'playing' || popup.open || document.hidden
   movie?.suspend(stopped)
@@ -192,13 +199,27 @@ const syncMovie = () => {
     world?.suspend()
   }
 }
-function clearScene() {
-  world?.destroy()
+function clearMovie() {
   movie?.destroy()
-  movie = world = null
+  movie = null
   trailer = false
+  cinemaLayer.hidden = true
+  cinemaLayer.className = ''
+  cinemaLayer.innerHTML = ''
+  field.hidden = false
   $('hud').hidden = false
   $('journal').hidden = state !== 'playing'
+}
+function clearScene() {
+  world?.destroy()
+  world = null
+  clearMovie()
+}
+function syncAutoplayMute() {
+  if (!_muted) {
+    _muted = true
+    refreshSound()
+  }
 }
 let confetti
 
@@ -261,14 +282,41 @@ function reset() {
   else story()
 }
 
-function story() {
+function story(overlay = false) {
+  if (overlay && world) {
+    world.suspend()
+    clearMovie()
+    field.hidden = true
+    cinemaLayer.hidden = false
+    $('hud').hidden = $('journal').hidden = true
+    movie = playFilm(
+      cinemaLayer,
+      chapter,
+      quest,
+      _muted,
+      () => {
+        clearMovie()
+      },
+      false,
+      syncAutoplayMute,
+    )
+    return
+  }
   clearScene()
   $('hud').hidden = $('journal').hidden = true
-  movie = playFilm(field, chapter, quest, _muted, () => {
-    run.watched = true
-    save()
-    render()
-  })
+  movie = playFilm(
+    field,
+    chapter,
+    quest,
+    _muted,
+    () => {
+      run.watched = true
+      save()
+      render()
+    },
+    false,
+    syncAutoplayMute,
+  )
 }
 function noise(kind) {
   if (_muted || _audio?.state !== 'running') return
@@ -340,7 +388,7 @@ function finish() {
       : 'Find missed chapters'
   $('memory-photo').src = '/stills/' + (won ? 48 : chapter.art) + '.webp'
   $('over').style.background = won
-    ? 'linear-gradient(#00151860,#00151899),url(/stills/48.webp) center/cover'
+    ? 'linear-gradient(#00151860,#00151899),url(/scenes/48.webp) center/cover'
     : ''
   if (next) new Image().src = image(next)
   confetti?.()
@@ -358,7 +406,7 @@ function dialog(label, html, cls = '') {
   popup.scrollTop = 0
 }
 
-function chapters(grade) {
+function chapters(grade, focusGrade = false) {
   const list = stories.filter((s) => s.grade === grade)
   const compulsory = list.filter((s) => !s.optional)
   dialog(
@@ -383,6 +431,7 @@ function chapters(grade) {
     <div class="bar"><span>${countDone(main)} of ${main.length} chapters completed</span><button class="quiet" data-do="sources">${icon('book')} Sources</button></div>`,
     'selector',
   )
+  if (focusGrade) popup.querySelector(`[data-grade="${grade}"]`)?.focus()
 }
 
 function journal() {
@@ -426,7 +475,7 @@ function sources() {
       <h4>${b === 'ix' ? 'Optional' : outside(base + b + 'ps.pdf', books[b])}</h4>
       ${list
         .filter((s) => s.book === b)
-        .map((s) => outside(reading(s), s.unit + '. ' + s.title))
+        .map((s) => outside(reading(s), s.optional ? s.title : s.unit + '. ' + s.title))
         .join('<br>')}`,
       )
       .join('')}
@@ -461,12 +510,12 @@ const actions = {
     trailer = true
     chapter = main[0]
     $('hud').hidden = true
-    movie = playFilm(field, chapter, quests[0], _muted, home, true)
+    movie = playFilm(field, chapter, quests[0], _muted, home, true, syncAutoplayMute)
     show('playing')
   },
   'replay-film'() {
+    story(true)
     show('playing')
-    story()
   },
   begin: () => begin(invitation || lookup(data.current) || main[0]),
   next: () =>
@@ -520,7 +569,10 @@ function build() {
     const { do: action, id, grade } = node.dataset
     if (action) actions[action]()
     else if (id) begin(lookup(id))
-    else if (grade) chapters(Number(grade))
+    else if (grade) chapters(Number(grade), true)
+  })
+  $('help').addEventListener('click', (e) => {
+    if (e.target === $('help')) actions['close-help']()
   })
   popup.addEventListener('click', (e) => {
     const r = popup.getBoundingClientRect()
@@ -541,6 +593,11 @@ function build() {
 
 function update() {
   if (popup.open || document.hidden) return
+  if (movie) {
+    if (!_stepPressed.size) return
+    if (wasPressed('action')) return movie.toggle()
+    return
+  }
   if (world) {
     const held = (action) => {
       for (const key of _held.values()) if (ACTIONS[action].includes(key)) return true
@@ -555,20 +612,22 @@ function update() {
       jump: _stepPressed.has('Space'),
       dodge: wasPressed('dodge'),
     })
-    return
   }
-  if (!_stepPressed.size) return
-  if (movie && wasPressed('action')) return movie.toggle()
 }
 function screenInput(key) {
   if (popup.open) return true
   if (['Space', 'Enter'].includes(key)) {
     if (state === 'title') actions.begin()
+    else if (state === 'paused') actions.resume()
     else actions.next()
     return true
   }
-  if (['ArrowDown', 'ArrowUp', 'ArrowRight', 'ArrowLeft', 'w', 'a', 's', 'd'].includes(key)) {
-    const buttons = [...document.querySelectorAll('.screen.show button')]
+  const nav =
+    state === 'paused'
+      ? ['ArrowDown', 'ArrowUp', 'ArrowRight', 'ArrowLeft']
+      : ['ArrowDown', 'ArrowUp', 'ArrowRight', 'ArrowLeft', 'w', 'a', 's', 'd']
+  if (nav.includes(key)) {
+    const buttons = [...document.querySelectorAll('.screen.show button')].filter((b) => !b.hidden)
     const prev = buttons.indexOf(document.activeElement)
     const delta = ['ArrowUp', 'ArrowLeft', 'w', 'a'].includes(key) ? -1 : 1
     buttons[prev < 0 ? 0 : (prev + delta + buttons.length) % buttons.length]?.focus()
@@ -579,6 +638,8 @@ function screenInput(key) {
 
 function show(next) {
   state = next
+  _pressed.clear()
+  _stepPressed.clear()
   const playing = next === 'playing'
   $('game').hidden = !playing && next !== 'paused'
   $('game').inert = !playing
@@ -612,6 +673,13 @@ function show(next) {
 
   for (const id of ['title', 'paused', 'over', 'help'])
     $(id).classList.toggle('show', id === next || (id === 'over' && next === 'won'))
+
+  if (next === 'paused' || next === 'help' || next === 'over' || next === 'won') {
+    const activeScreen = $(next === 'won' ? 'over' : next)
+    activeScreen.querySelector('.plate.gold:not([hidden]), button:not([hidden])')?.focus({
+      preventScroll: true,
+    })
+  }
 }
 
 function startRound() {
@@ -661,7 +729,8 @@ function frame(now) {
     if (!kept && wasPressed('action')) startRound()
   } else if (state === 'paused') {
     if (wasPressed('pause')) show('playing')
-    else if (wasPressed('leave')) seededUI && history.length > 1 ? history.back() : home() // back to Game Vibes, mid-round
+    else if (wasPressed('leave') && seededUI && history.length > 1) history.back()
+    else [..._pressed].some((key) => screenInput(key))
   } else if (wasPressed('pause')) {
     show('paused')
   } else {
@@ -680,7 +749,7 @@ function frame(now) {
     _stepPressed.clear()
   }
   _pressed.clear()
-  if (state === 'playing' && !popup.open && !document.hidden) world?.draw(dt)
+  if (state === 'playing' && !popup.open && !document.hidden && !movie) world?.draw(dt)
   if (soundWasOn === _muted) refreshSound()
   if (state === 'playing' && $('score').textContent !== String(score)) $('score').textContent = String(score)
   requestAnimationFrame(frame)

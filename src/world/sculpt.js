@@ -175,11 +175,11 @@ export function part(parent, material, create, x = 0, y = 0, z = 0) {
   parent.add(shape)
   return shape
 }
-export function release(root, materials = false) {
+export function release(root, materials = false, keep = null) {
   const used = new Set()
   root.traverse((child) => {
     if (child.geometry) used.add(child.geometry)
-    if (materials && child.material) {
+    if (materials && child.material && !keep?.has(child.material)) {
       used.add(child.material)
       if (child.material.map) used.add(child.material.map)
     }

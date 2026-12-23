@@ -5,7 +5,7 @@ import { missions } from './world/missions.js'
 import { films } from './films.js'
 import { unitLabel } from './sources.js'
 
-export function playFilm(field, chapter, quest, muted, done, preview = false) {
+export function playFilm(field, chapter, quest, muted, done, preview = false, onMute = null) {
   const id = chapter.art
   const { lines, cuts } = preview
     ? {
@@ -22,22 +22,31 @@ export function playFilm(field, chapter, quest, muted, done, preview = false) {
   const slides = preview
     ? ['/preview/scout.jpg', '/preview/courier.jpg', '/preview/fight.jpg']
     : id === 1
-      ? [0, 1, 2, 3].map((i) => '/stills/prologue-' + i + '.webp').concat(wide)
+      ? [
+          '/stills/prologue-0.webp',
+          '/stills/prologue-2.webp',
+          '/stills/prologue-3.webp',
+          wide,
+          wide,
+        ]
       : [wide, '/stills/' + id + '.webp', wide]
   field.className = preview ? 'cinema preview' : 'cinema'
+  const replayLabel = preview ? 'Replay trailer' : 'Replay story'
+  const progressLabel = preview ? 'Trailer progress' : 'Story progress'
   field.innerHTML = `
     <div class="shot"><video playsinline disablepictureinpicture preload="auto" poster="${slides[0]}" aria-label="${quest.name}"></video></div>
     <div class="film-name"><div class="kicker">Class ${chapter.grade} · ${unitLabel(chapter)}</div><h2>${quest.name}</h2><p class="film-role">Your role · ${missions[id - 1].role}</p></div>
     <div class="subtitle-track"><span class="kicker">${id === 1 || id === 47 ? 'Mira' : 'From the journal'}</span><div aria-live="polite" aria-atomic="true"></div></div>
     <div class="transport">
       <button class="circle toggle-film"></button>
-      <button class="circle again" title="Replay story" aria-label="Replay story">${icon('restart')}</button>
-      <progress aria-label="Story progress" max="${duration}" value="0"></progress>
+      <button class="circle again" title="${replayLabel}" aria-label="${replayLabel}">${icon('restart')}</button>
+      <progress aria-label="${progressLabel}" max="${duration}" value="0"></progress>
       <button class="quiet skip">${preview ? 'Back to menu' : 'Skip story'} ${icon('next')}</button>
     </div>`
   const get = (s) => field.querySelector(s)
   const video = get('video'),
     play = get('.toggle-film'),
+    again = get('.again'),
     skip = get('.skip'),
     captions = get('.subtitle-track div')
   const progress = get('progress')
@@ -69,8 +78,9 @@ export function playFilm(field, chapter, quest, muted, done, preview = false) {
   }
   function still(i) {
     caption(i)
-    video.poster = slides[!preview && id === 1 ? [0, 2, 3, 4, 4][i] : i]
+    video.poster = slides[i]
     progress.value = cuts[i]
+    again.hidden = i === 0
     play.innerHTML =
       (i === lines.length - 1 ? (preview ? 'Main menu' : 'Start playing') : 'Continue') + ' ' + icon('next')
   }
@@ -105,6 +115,7 @@ export function playFilm(field, chapter, quest, muted, done, preview = false) {
         if (!active || suspended || manual || err.name === 'AbortError') return
         if (err.name === 'NotAllowedError' && !video.muted) {
           video.muted = true
+          onMute?.()
           sync()
         } else fallback()
       })
@@ -128,11 +139,20 @@ export function playFilm(field, chapter, quest, muted, done, preview = false) {
       sync()
     }
   }
-  get('.again').onclick = () => {
+  again.onclick = () => {
     if (manual) return still(0)
     video.currentTime = 0
     paused = false
     sync()
+  }
+  progress.onclick = (e) => {
+    if (manual || !active) return
+    const rect = progress.getBoundingClientRect()
+    const total = Number.isFinite(video.duration) && video.duration > 0 ? video.duration : duration
+    const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / (rect.width || 1)))
+    video.currentTime = ratio * total
+    progress.value = video.currentTime
+    caption(cuts.findLastIndex((c) => c <= video.currentTime))
   }
   play.onclick = toggle
   skip.onclick = end

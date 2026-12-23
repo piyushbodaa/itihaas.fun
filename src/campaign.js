@@ -7,7 +7,7 @@ export const isFinale = (s) => !s.optional && s.grade !== nextChapter(s)?.grade
 export const stamp = (s) => Math.max(1, 3 - s.misses)
 
 export function fresh() {
-  return { found: 0, leg: 0, misses: 0, relics: 0, watched: false }
+  return { found: 0, leg: 0, misses: 0, relics: 0, rejected: 0, watched: false }
 }
 
 export function valid(s, r) {

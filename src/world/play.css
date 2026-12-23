@@ -442,6 +442,7 @@
   }
   #game:has(.world) #hud {
     left: 14px;
+    max-width: calc(100vw - 204px);
   }
   #game:has(.world) ~ #tools {
     right: 14px;
@@ -456,8 +457,9 @@
     display: none;
   }
   #game:has(.world) #chapter-info .kicker {
-    font-size: 11px;
-    max-width: min(120px, 100vw - 238px);
+    font-size: 10.5px;
+    line-height: 1.18;
+    max-width: 100%;
     letter-spacing: 0.015em;
     text-wrap: balance;
   }
@@ -483,8 +485,9 @@
     padding-top: 3px;
   }
   .world .guide-key {
-    bottom: 1.5vh;
-    font-size: 14px;
+    bottom: 8px;
+    padding: 4px 16px;
+    font-size: 13px;
     white-space: nowrap;
     max-width: none;
   }
@@ -494,12 +497,15 @@
     padding: 6px 17px;
     font-size: 15px;
   }
+  .world.touch .stick {
+    bottom: max(50px, 7.8vh);
+  }
   .world .abilities {
     right: 15px;
     gap: 14px 19px;
     grid-template-columns: repeat(2, 58px);
     display: grid;
-    bottom: 6.1vh;
+    bottom: max(50px, 7.8vh);
   }
   .world [data-control] > span {
     width: 49px;
@@ -514,7 +520,7 @@
   .world .vitals,
   .world.touch .vitals {
     left: 16px;
-    bottom: calc(6vh + 121px);
+    bottom: calc(max(50px, 7.8vh) + 122px);
   }
   .world .vitals .medal .seal {
     width: 31px;
@@ -536,8 +542,8 @@
     gap: 3%;
     left: 3%;
     right: 3%;
-    bottom: auto;
-    top: 29%;
+    top: auto;
+    bottom: calc(max(50px, 7.8vh) + 178px);
   }
   .world .fork > div {
     font-size: 15px;
@@ -711,7 +717,7 @@
   .radar {
     right: 16px;
     top: auto;
-    bottom: calc(7vh + 170px);
+    bottom: calc(max(50px, 7.8vh) + 170px);
     width: 78px;
   }
   .world[data-verb='choose'] .radar,

@@ -406,7 +406,7 @@ footer a.quiet .icon {
   }
   .menu {
     position: absolute;
-    inset: auto 0 7%;
+    inset: auto 0 max(58px, 8.5%);
     width: 100%;
     padding: 0;
   }
@@ -485,7 +485,16 @@ footer a.quiet .icon {
 }
 
 /* Maps, journal, menus */
-.veil,
+.veil {
+  background: #001417d6;
+  backdrop-filter: blur(8px);
+  padding: clamp(14px, 3vw, 32px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  justify-content: center;
+  scrollbar-width: thin;
+  scrollbar-color: var(--hair) transparent;
+}
 .panel {
   background: radial-gradient(ellipse at 50% -20%, #144044, transparent 70%), #05282c;
   border: 1px solid #dda962;
@@ -533,6 +542,7 @@ footer a.quiet .icon {
 .panel.small {
   width: min(525px, 100%);
   margin: auto;
+  flex-shrink: 0;
   text-align: center;
 }
 .small .seal {
@@ -945,11 +955,14 @@ body:not([data-view='title']) #backdrop[style]::after {
   .selector .bar {
     font-size: 14px;
   }
+  .veil {
+    padding: 14px;
+  }
   .panel {
     padding: 22px 18px;
   }
   .panel.small {
-    padding: 24px;
+    padding: 22px 18px;
   }
   dialog.selector {
     padding: 22px 15px;
@@ -1001,11 +1014,19 @@ body:not([data-view='title']) #backdrop[style]::after {
 }
 
 /* The film and the first interaction share a horizon and a subject. */
-#field.cinema {
-  position: relative;
+#field.cinema,
+#cinema-layer.cinema {
   display: block;
   isolation: isolate;
   background: #020c10;
+}
+#field.cinema {
+  position: relative;
+}
+#cinema-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 3;
 }
 .shot,
 .shot::after,
@@ -1106,6 +1127,9 @@ body:not([data-view='title']) #backdrop[style]::after {
 .transport progress::-moz-progress-bar {
   background: var(--gold);
 }
+.cinema:not(.fallback) .transport progress {
+  cursor: pointer;
+}
 .transport .skip,
 .text-play {
   font-size: 18px;
@@ -1118,9 +1142,6 @@ body:not([data-view='title']) #backdrop[style]::after {
 }
 .text-play {
   color: var(--gold);
-}
-.fallback .again {
-  display: none;
 }
 @media (max-width: 700px), (max-aspect-ratio: 3/4) {
   .film-name {
@@ -1244,7 +1265,12 @@ body:not([data-view='title']) #backdrop[style]::after {
 }
 
 .cinema.preview .shot {
-  inset: 0 0 max(74px, 11vh);
+  inset: max(68px, 9.5vh) 0 max(74px, 11vh);
+}
+@media (max-height: 615px) and (orientation: landscape) {
+  .cinema.preview .shot {
+    inset: 52px 0 60px;
+  }
 }
 .cinema.preview video {
   object-fit: contain;
