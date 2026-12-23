@@ -315,3 +315,26 @@ test('the intro can be watched separately without changing progress', async ({ p
   await expect(page.locator('#begin')).toBeVisible()
   expect(await data(page)).toEqual(before)
 })
+
+test('a slow landscape never hides the first tap behind the dialogue', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 667 })
+  let release
+  const slow = new Promise((resolve) => {
+    release = resolve
+  })
+  await page.route('**/scenes/23.webp', async (route) => {
+    await slow
+    await route.continue()
+  })
+  try {
+    await page.click('#select')
+    await page.click('[data-grade="9"]')
+    await page.click('[data-id="ix-1"]')
+    await page.click('.skip')
+    await expect(page.locator('.landscape')).toHaveJSProperty('naturalWidth', 0)
+    await page.click('.touch-target')
+    await expect(page.locator('.board.press')).toBeVisible()
+  } finally {
+    release()
+  }
+})

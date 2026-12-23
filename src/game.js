@@ -266,13 +266,15 @@ function discover() {
 }
 function placeTarget() {
   const scene = field.querySelector('.landscape')
-  if (!scene || !scene.naturalWidth || field.clientWidth === 0) return
+  if (!scene || field.clientWidth === 0) return
   const w = field.clientWidth,
     h = field.clientHeight
-  const ratio = scene.naturalWidth / scene.naturalHeight
+  // A skipped film can leave the painting in flight. Position the button now,
+  // then refine the crop on load when we know the exact landscape dimensions.
+  const ratio = scene.naturalHeight ? scene.naturalWidth / scene.naturalHeight : 2
   const zone = field.querySelector('.guide').getBoundingClientRect().top
   const y = Math.min(h * 0.44, (zone + Math.min(110, h * 0.19)) * 0.5)
-  const scale = Math.max(w / ratio, h, Math.min(w * 0.72, 750) / ratio)
+  const scale = Math.max(w / ratio, h)
   const W = scale * ratio
   const H = scale
   const aimX = w < 600 ? 0.5 : 0.35 + film.x * 0.003
@@ -299,7 +301,7 @@ function playBeat() {
         ? 'Help me bring back the missing pages. Start with the deer on the wall.'
         : film.lines[2]
     field.className = 'landing'
-    field.innerHTML = `<img class="landscape" alt="" src="${image(chapter)}">
+    field.innerHTML = `<img class="landscape" alt="" fetchpriority="high" src="${image(chapter)}">
       <button class="touch-target" data-do="discover" aria-label="${action}"><span></span>
       <svg viewBox="0 0 44 52" aria-hidden="true"><path stroke="#3e2610" stroke-width="2" fill="#ffe2a2" d="M10 30V9a4 4 0 018 0v13a4 4 0 018 0v2a4 4 0 017 1v2q7-3 7 5c0 10-5 13-6 17H16L3 31q-2-6 3-5Z"/></svg></button>
       ${guide(text, `<button class="plate gold" data-do="discover">${action} ${icon('next')}</button>`)}`
