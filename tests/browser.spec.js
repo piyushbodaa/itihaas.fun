@@ -4,6 +4,7 @@ import { films } from '../src/films.js'
 import { quests } from '../src/quests.js'
 import { reading } from '../src/sources.js'
 
+import { layout } from '../src/world/expedition.js'
 import { record } from './player.js'
 
 const saveKey = 'omarchy-game:itihaas:journey'
@@ -554,8 +555,8 @@ test('the journal opens from the keyboard, and Hindi layouts can move', async ({
   await page.keyboard.press('Enter')
   await expect(page.locator('#popup')).toBeVisible()
   await page.keyboard.press('Escape')
-  // Once the player moves on, Space is a jump again.
-  await page.keyboard.press('w')
+  await expect(page.locator('#popup')).toBeHidden()
+  // Focus is back on the button, but Space is a jump again.
   await page.keyboard.press('Space')
   await expect(page.locator('#popup')).toBeHidden()
 
@@ -598,12 +599,25 @@ test('a stalled film falls back to stills and can be resumed', async ({ page }) 
     document.createElement('video').canPlayType('video/mp4; codecs="avc1.42E01E"'),
   )
   test.skip(!mp4, 'This Chromium build has no H.264 codec')
+  await page.setViewportSize({ width: 360, height: 640 })
   await page.route('**/film/**', async (route) => {
     await new Promise((r) => setTimeout(r, 6500))
     await route.continue()
   })
   await page.click('#begin')
   await expect(page.locator('.fallback')).toBeVisible({ timeout: 9000 })
+  // A tap on the picture still turns the page.
+  await page.click('.shot video', { position: { x: 100, y: 60 } })
+  await expect(page.locator('.subtitle-track div')).toHaveText(films[0].lines[1])
+  await expect(page.locator('.play-film')).toBeVisible()
+  expect(
+    await page.evaluate(() => {
+      const right = document.querySelector('.transport').getBoundingClientRect().right
+      return [...document.querySelectorAll('.transport > *')].every(
+        (el) => el.getBoundingClientRect().right <= right + 1,
+      )
+    }),
+  ).toBe(true)
   await page.click('.play-film')
   await expect(page.locator('.fallback')).toHaveCount(0)
   await expect.poll(() => page.locator('video').evaluate((v) => v.currentTime)).toBeGreaterThan(0)
@@ -631,6 +645,74 @@ test('only the soundtrack in use keeps playing when volume is read-only, as on i
   await page.click('[data-id="fees1-5"]')
   await page.click('.skip')
   await expect.poll(playing).toEqual(['hills.mp3'])
+})
+
+test('a save from another tab survives the trailer and title help', async ({ page, context }) => {
+  const other = await context.newPage()
+  await other.goto('/')
+  const put = (leg) =>
+    other.evaluate(
+      ([key, leg]) =>
+        localStorage.setItem(
+          key,
+          JSON.stringify({
+            current: 'fees1-4',
+            runs: { 'fees1-4': { found: 0, leg, misses: 0, relics: 0, watched: true } },
+            stars: {},
+          }),
+        ),
+      [saveKey, leg],
+    )
+  await page.click('[data-do=trailer]')
+  await put(1)
+  await page.waitForTimeout(200)
+  await page.click('.skip')
+  await page.click('[data-do=help]')
+  await put(2)
+  await page.waitForTimeout(200)
+  await page.click('[data-do=close-help]')
+  await page.click('#begin')
+  await expect(page.locator('#field')).toHaveAttribute('data-verb', 'choose')
+  expect((await data(page)).runs['fees1-4'].leg).toBe(2)
+})
+
+test('ratings count retries, and the finale belongs to the run that completes the set', async ({ page }) => {
+  await rewind(page, true)
+  const s = stories[4]
+  const leg = layout(s.art).steps.length - 1
+  const frames = record(s, leg)
+  const all = Object.fromEntries(stories.filter((c) => !c.optional).map((c) => [c.id, 3]))
+  const { [s.id]: _, ...others } = all
+  for (const [stars, fails, rating, title, next] of [
+    [{}, 0, 'Perfect run', quests[4].name, 'Start class 7'],
+    [{}, 2, 'All answers correct', quests[4].name, 'Start class 7'],
+    [others, 0, 'Perfect run', 'Journey complete', 'Return to menu'],
+    [all, 0, 'Perfect run', quests[4].name, 'Start class 7'],
+  ]) {
+    await page.evaluate(
+      ([key, id, leg, fails, stars]) =>
+        localStorage.setItem(
+          key,
+          JSON.stringify({
+            current: id,
+            runs: { [id]: { found: 2, leg, misses: 0, relics: 0, fails, watched: true } },
+            stars,
+          }),
+        ),
+      [saveKey, s.id, leg, fails, stars],
+    )
+    await page.reload()
+    await page.evaluate(async (frames) => {
+      document.querySelector('#begin').click()
+      while (!document.querySelector('.vista')) await new Promise((r) => setTimeout(r, 20))
+      window.advance()
+      for (const keys of frames) window.advance(keys)
+    }, frames)
+    await expect(page.locator('#over')).toBeVisible()
+    await expect(page.locator('#over-best')).toContainText(rating)
+    await expect(page.locator('#over-title')).toHaveText(title)
+    await expect(page.locator('#advance')).toHaveText(next)
+  }
 })
 
 test('answer cards and actions keep clear of each other on touch screens', async ({ browser, baseURL }) => {
@@ -684,6 +766,26 @@ test('a gamepad can start, pause and resume, and a wrong mission link says so', 
   await expect(page.locator('#paused')).toBeVisible()
   await press(9)
   await expect(page.locator('#paused')).toBeHidden()
+
+  // The A press that resumes a mission is not also a jump.
+  await resume(page, 'fees1-4')
+  await page.evaluate(() => {
+    window.tones = []
+    const set = AudioParam.prototype.setValueAtTime
+    AudioParam.prototype.setValueAtTime = function (value, t) {
+      window.tones.push(value)
+      return set.call(this, value, t)
+    }
+  })
+  const JUMP = 151
+  await press(9)
+  await expect(page.locator('#paused')).toBeVisible()
+  await press(0)
+  await expect(page.locator('#paused')).toBeHidden()
+  await page.waitForTimeout(300)
+  expect(await page.evaluate(() => window.tones)).not.toContain(JUMP)
+  await press(0)
+  await expect.poll(() => page.evaluate(() => window.tones)).toContain(JUMP)
 })
 
 // Run the accelerated renders last so they do not compete with real-time input tests.

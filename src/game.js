@@ -116,12 +116,16 @@ let _inStep = false,
   _tabbed = false // the focused toolbar button was reached with Tab, so Enter and Space belong to it
 const wasPressed = (action) => ACTIONS[action].some((key) => (_inStep ? _stepPressed : _pressed).has(key))
 addEventListener('keydown', (event) => {
+  _unlockSound()
   if (event.altKey || event.ctrlKey || event.metaKey) return
   if (event.repeat && (event.code === 'Space' || event.key === 'Enter')) {
     event.preventDefault()
     return
   }
-  if ($('popup').open) return
+  if ($('popup').open) {
+    _tabbed = false // after closing it, Space is a jump again
+    return
+  }
   if (event.key === 'Tab') _tabbed = true
   if (
     ['Space', 'Enter'].includes(event.code) &&
@@ -144,7 +148,6 @@ addEventListener('keydown', (event) => {
     _stepPressed.add(key)
   }
   _held.set(event.code, key)
-  _unlockSound()
 })
 addEventListener('keyup', (event) => _held.delete(event.code))
 addEventListener('pointerdown', () => (_tabbed = false))
@@ -187,20 +190,23 @@ const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)')
 const popup = $('popup')
 const data = loadGame(saved.get('journey', null))
 // Another tab may have saved since this one loaded. Only the chapter open here is ours to overwrite.
-const save = () => {
+const pull = () => {
   const stored = saved.get('journey', null)
   if (stored) mergeSaves(data, loadGame(stored), chapter?.id)
+}
+const save = () => {
+  pull()
   saved.set('journey', data)
 }
 addEventListener('storage', (event) => {
   if (event.key !== `omarchy-game:${NAME}:journey` || !event.newValue) return
   const stored = loadGame(saved.get('journey', null))
-  const busy = state === 'playing' || state === 'paused' || state === 'help'
+  // The trailer and the help screen on the title also set a state, but no chapter is being played.
+  const at = state === 'help' ? _helpFrom : state
+  const busy = !trailer && (at === 'playing' || at === 'paused')
   mergeSaves(data, stored, busy ? chapter?.id : null)
-  if (state === 'title') {
-    data.current = stored.current
-    show('title')
-  }
+  if (!busy) data.current = stored.current
+  if (state === 'title') show('title')
 })
 // A link can suggest a starting chapter without modifying progress on page load.
 const linked = new URLSearchParams(location.search).get('mission')
@@ -230,7 +236,7 @@ const syncMovie = () => {
     _stepPressed.clear()
     _held.clear()
     world?.suspend()
-  }
+  } else world?.resume()
 }
 function clearMovie() {
   movie?.destroy()
@@ -415,6 +421,7 @@ function render() {
 function finish() {
   if (run.found !== 3) return
   report = run
+  pull()
   const first = !data.stars[chapter.id]
   closeStory(data, chapter)
   save()
@@ -687,6 +694,7 @@ function update() {
   }
 }
 // Menus on a gamepad. The stick and actions inside a mission are read in world/play.js.
+// Returns true when it used the press, so the same press is not also a move.
 const padHeld = []
 function padMenu() {
   const pad = [...(navigator.getGamepads?.() || [])].find(Boolean)
@@ -696,19 +704,31 @@ function padMenu() {
     if (b.pressed && !padHeld[i]) fresh.add(i)
     padHeld[i] = b.pressed
   })
+  // The left stick moves like the D-pad.
+  const [side = 0, down = 0] = pad.axes
+  for (const [i, pushed] of [
+    [12, down < -0.6],
+    [13, down > 0.6],
+    [14, side < -0.6],
+    [15, side > 0.6],
+  ]) {
+    if (pushed && !padHeld['stick' + i]) fresh.add(i)
+    padHeld['stick' + i] = pushed
+  }
   if (!fresh.size || document.hidden) return
+  _unlockSound()
   const START = 9
   if (!popup.open && fresh.has(START)) {
-    if (state === 'playing') return show('paused')
-    if (state === 'paused') return show('playing')
+    if (state === 'playing') return (show('paused'), true)
+    if (state === 'paused') return (show('playing'), true)
   }
   if (state === 'playing' && world && !movie && !popup.open) return
   if (fresh.has(1)) {
-    if (popup.open) return popup.close()
-    if (state === 'help') return show(_helpFrom)
-    if (state === 'paused') return show('playing')
+    if (popup.open) return (popup.close(), true)
+    if (state === 'help') return (show(_helpFrom), true)
+    if (state === 'paused') return (show('playing'), true)
   }
-  const scope = popup.open ? popup : document.querySelector('.screen.show') || (movie && $('game'))
+  const scope = popup.open ? popup : document.querySelector('.screen.show') || (movie ? $('game') : field) // the field holds Try again
   if (!scope) return
   const buttons = [...scope.querySelectorAll('button')].filter((b) => b.offsetParent)
   const at = buttons.indexOf(document.activeElement)
@@ -716,6 +736,7 @@ function padMenu() {
   if (step) buttons[at < 0 ? 0 : (at + step + buttons.length) % buttons.length]?.focus({ focusVisible: true })
   else if (fresh.has(0) || fresh.has(START))
     (buttons[at] || buttons.find((b) => b.matches('.gold')) || buttons[0])?.click()
+  return true
 }
 function screenInput(key) {
   if (popup.open) return true
@@ -813,7 +834,7 @@ function frame(now) {
   const dt = Math.min((now - previous) / 1000, 0.1)
   previous = now // a hidden window must not leap ahead
 
-  padMenu()
+  const menuPress = padMenu()
   if (wasPressed('mute')) {
     _muted = !_muted
     if (!_muted) _unlockSound()
@@ -843,7 +864,7 @@ function frame(now) {
   } else if (world && !movie && wasPressed('journal')) {
     $('journal').focus({ preventScroll: true }) // closing the journal returns focus here
     journal()
-  } else {
+  } else if (!menuPress) {
     _accumulator += dt
     for (let steps = 0; _accumulator >= STEP && steps < 12 && state === 'playing'; steps++) {
       _inStep = true

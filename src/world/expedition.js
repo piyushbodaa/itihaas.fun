@@ -10,16 +10,17 @@ export const talents = {
   scout: 'Longer rolls and wider search range',
   maker: 'Double impact against debris and stronger compass strikes',
   voyager: 'Swift boats and extra time on routes',
-  keeper: 'Stronger wards and two extra health points',
+  keeper: 'Stronger wards and three extra health points',
   rider: 'Faster gallop and shorter dodge recovery',
   scholar: 'Faster compass recall and wider search range',
 }
 // Shades punish a player who stands still and holds Strike. Dodge the ring, then attack.
-const SHADE_HP = 9
-const SHADE_REST = 0.8 // seconds between an attack and the next warning ring
-const SHADE_HIT = 3
+const SHADE = { hp: 9, rest: 0.8, hit: 3, guarded: 0.25 }
+// A ward already punishes standing still, so its two waves are gentler.
+const WARD_SHADE = { hp: 7, rest: 1.13, hit: 2, guarded: 1 }
+// rest: seconds between an attack and the next warning ring.
+// guarded: share of a staff blow that lands while the ring is up. Slams and the compass ignore it.
 const HURT_STUN = 0.4
-const GUARDED = 0.25 // share of a staff blow that lands while the ring is up. Slams and the compass ignore it.
 const lengths = {
   recover: 39,
   deer: 8,
@@ -200,7 +201,7 @@ export class Expedition {
     this.map = layout(chapter.art)
     this.mission = missions[chapter.art - 1]
     this.trait = this.mission.talent
-    this.maxHp = this.trait === 'keeper' ? 12 : 10
+    this.maxHp = this.trait === 'keeper' ? 13 : 10
     this.recallMax = this.trait === 'scholar' ? 0.95 : 1.65
     this.range = ['scholar', 'scout'].includes(this.trait) ? 8 : 6
     this.events = events
@@ -214,6 +215,9 @@ export class Expedition {
     this.p = { x: 0, z: 0, y: 0, vx: 0, vz: 0, vy: 0, facing: 0, hp: this.maxHp }
     this.load(true)
     if (run.speech && this.leg.index > 0 && this.map.steps[this.leg.index - 1].first) this.dialogue()
+  }
+  get shade() {
+    return this.verb === 'guard' ? WARD_SHADE : SHADE
   }
   get act() {
     return this.map.acts[this.leg.act]
@@ -346,7 +350,7 @@ export class Expedition {
     const boss = this.verb === 'boss'
     const n = boss ? 1 : this.verb === 'guard' || this.chapter.grade < 8 ? 2 : 3
     for (let i = 0; i < n; i++) {
-      const hp = boss ? 34 + this.chapter.grade : SHADE_HP + Math.floor((this.chapter.grade - 6) / 2)
+      const hp = boss ? 34 + this.chapter.grade : this.shade.hp + Math.floor((this.chapter.grade - 6) / 2)
       this.enemies.push({
         x: this.leg.point.x + (i - (n - 1) / 2) * 4,
         z: this.leg.start + 10 + 3 * i,
@@ -487,7 +491,8 @@ export class Expedition {
         if (distance(p, foe) < (this.combo === 3 ? 4.2 : 3.15))
           this.hit(
             foe,
-            (heavy ? 5 : this.combo === 3 ? 4 : 2) * (foe.charge > 0 && !foe.boss && !heavy ? GUARDED : 1),
+            (heavy ? 5 : this.combo === 3 ? 4 : 2) *
+              (foe.charge > 0 && !foe.boss && !heavy ? this.shade.guarded : 1),
           )
       }
     }
@@ -657,7 +662,7 @@ export class Expedition {
               this.slow = 0.3
               this.events('gong', p)
               e.stun = 0.86
-            } else if (p.y < 0.87 || e.boss) this.hurt(SHADE_HIT, e)
+            } else if (p.y < 0.87 || e.boss) this.hurt(e.boss ? 3 : this.shade.hit, e)
           }
           if (this.verb === 'guard' && distance(impact, this.ward) < e.radius) {
             this.ward.hp--
@@ -666,7 +671,7 @@ export class Expedition {
                 'The ink reached the ward. Stay close to the blue circle and use your spinning strike on the group.',
               )
           }
-          e.wait = e.phase ? 0.54 : e.boss ? 1.13 : SHADE_REST
+          e.wait = e.phase ? 0.54 : e.boss ? 1.13 : this.shade.rest
           if (e.phase && !e.double) {
             e.double = true
             e.wait = 0.15

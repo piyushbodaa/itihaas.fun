@@ -264,3 +264,18 @@ test('standing still and holding Strike loses a fight, while dodging the rings w
       assert.ok(play(true).clearing, s.id)
     })
 })
+
+test('the keeper specialty survives one more blow than other roles', () => {
+  const blows = (talent) => {
+    const s = stories.find((s) => missions[s.art - 1].talent === talent)
+    const w = new Expedition(s, fresh())
+    let n = 0
+    for (; !w.pause; n++) {
+      w.inv = 0
+      w.hurt(3)
+    }
+    return n
+  }
+  assert.equal(blows('scout'), 4)
+  assert.equal(blows('keeper'), 5)
+})

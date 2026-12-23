@@ -97,7 +97,8 @@ export function playFilm(field, chapter, quest, muted, done, preview = false, on
     stalled = stall
     clearTimeout(wait)
     video.pause()
-    if (stall) video.style.visibility = 'hidden'
+    if (stall)
+      video.style.opacity = 0 // still clickable
     else drop()
     play.className = 'toggle-film text-play'
     play.removeAttribute('aria-label')
@@ -105,9 +106,10 @@ export function playFilm(field, chapter, quest, muted, done, preview = false, on
     field.classList.remove('preview')
     field.classList.add('fallback')
     still(Math.max(0, slide))
+    if (video.readyState >= 3) ready()
   }
   function drop() {
-    video.style.visibility = ''
+    video.style.opacity = ''
     shot.style.background = ''
     video.removeAttribute('src')
     video.load()
@@ -120,11 +122,12 @@ export function playFilm(field, chapter, quest, muted, done, preview = false, on
     slide = -1
     resume.hidden = true
     again.hidden = false
-    video.style.visibility = ''
+    video.style.opacity = ''
     shot.style.background = ''
     play.className = 'circle toggle-film'
     field.classList.remove('fallback')
     field.classList.toggle('preview', preview)
+    cancelAnimationFrame(timer)
     update()
     sync()
   }
@@ -191,7 +194,7 @@ export function playFilm(field, chapter, quest, muted, done, preview = false, on
   video.muted = muted
   video.onended = end
   video.onerror = () => fallback()
-  video.oncanplaythrough = ready
+  video.oncanplay = ready
   resume.onclick = playFilmAgain
   video.onplaying = () => clearTimeout(wait)
   video.onwaiting = timeout
@@ -213,7 +216,7 @@ export function playFilm(field, chapter, quest, muted, done, preview = false, on
       active = false
       clearTimeout(wait)
       cancelAnimationFrame(timer)
-      video.onerror = video.oncanplaythrough = video.onended = video.onwaiting = video.onplaying = null
+      video.onerror = video.oncanplay = video.onended = video.onwaiting = video.onplaying = null
       video.pause()
       video.removeAttribute('src')
       video.load()

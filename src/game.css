@@ -1191,10 +1191,21 @@ body:not([data-view='title']) #backdrop[style]::after {
     gap: 10px;
   }
   .transport .skip,
+  .transport .play-film,
   .text-play {
     font-size: 16px;
     padding: 0 2px;
     gap: 5px;
+  }
+  /* The storyboard can show four buttons, so its progress bar takes a line of its own. */
+  .fallback .transport {
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 4px 6px;
+  }
+  .fallback .transport progress {
+    order: -1;
+    flex: 0 0 100%;
   }
 }
 @media (max-height: 615px) and (orientation: landscape) {

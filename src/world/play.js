@@ -76,12 +76,16 @@ function controls(root) {
       look = null
     }
   }
+  // A button still held from a menu is not a new action.
+  const lastPad = []
+  const gamepad = () => [...(navigator.getGamepads?.() || [])].find(Boolean)
   function reset() {
     action = stick = look = null
     held.clear()
     presses.clear()
     x = z = 0
     knob.style.transform = ''
+    gamepad()?.buttons.forEach((b, i) => (lastPad[i] = b.pressed))
   }
   const abort = new AbortController(),
     options = { signal: abort.signal }
@@ -90,10 +94,7 @@ function controls(root) {
   for (const k of ['pointercancel', 'pointerup']) root.addEventListener(k, release, options)
   root.addEventListener('contextmenu', (e) => e.preventDefault(), options)
   window.addEventListener('blur', reset, options)
-  // A button still held from a menu is not a new action.
-  const lastPad = []
-  const gamepad = () => [...(navigator.getGamepads?.() || [])].find(Boolean)
-  gamepad()?.buttons.forEach((b, i) => (lastPad[i] = b.pressed))
+  reset()
   return {
     reset,
     destroy() {
@@ -177,35 +178,46 @@ function soundtrack(signal, audio) {
       a.level = 0
     }
   }
-  let pending = null,
-    blocked = false
-  const unblock = () => {
-    blocked = false
+  let wanted = null
+  function start(a) {
+    if (a.pending) return
+    a.pending = true
+    a.play()
+      .catch((err) => {
+        // Pausing during a start also rejects. Only a refusal has to wait for the next gesture.
+        if (err.name === 'NotAllowedError') a.blocked = true
+      })
+      .finally(() => (a.pending = false))
   }
-  window.addEventListener('pointerdown', unblock, { signal })
-  window.addEventListener('keydown', unblock, { signal })
+  // Safari allows each element to play only after a play() call made inside a gesture.
+  // The gains are at zero, so the track that is not wanted stays silent until the next tick stops it.
+  const gesture = () => {
+    for (const [key, a] of Object.entries(music)) {
+      a.blocked = false
+      if (!wanted || !a.gain || !a.paused || (a.primed && key !== wanted)) continue
+      a.primed = true
+      start(a)
+    }
+  }
+  for (const type of ['pointerdown', 'pointerup', 'keydown'])
+    window.addEventListener(type, gesture, { signal })
   return (track, dt) => {
     const context = audio()
+    // A phone call or a locked screen suspends the context. Hold the music until it runs again.
+    const running = context?.state === 'running'
+    wanted = running ? track : null
     for (const [key, a] of Object.entries(music)) {
-      const active = key === track
-      if (!a.gain && context?.state === 'running') {
+      const active = key === wanted
+      if (!a.gain && running) {
         a.gain = context.createGain()
         a.gain.gain.value = 0
         context.createMediaElementSource(a).connect(a.gain).connect(context.destination)
       }
-      if (active && a.gain && a.paused && pending !== key && !blocked) {
-        pending = key
-        a.play()
-          .then(() => {
-            if (pending === key) pending = null
-          })
-          .catch(() => {
-            blocked = true
-            if (pending === key) pending = null
-          })
-      }
-      a.level += ((active ? 0.31 : 0) - a.level) * Math.min(dt * 3, 1)
-      if (!track || (!active && a.level < 0.002)) {
+      if (active && a.paused && !a.blocked) start(a)
+      // Fade in from the moment the track is audible.
+      const goal = active && !a.paused && !a.pending ? 0.31 : 0
+      a.level += (goal - a.level) * Math.min(dt * 3, 1)
+      if (!wanted || (!active && a.level < 0.002)) {
         a.pause()
         a.level = 0
       }
@@ -265,6 +277,8 @@ export function playWorld(root, chapter, run, opts) {
     leg,
     previous,
     pace = 0,
+    briefed = 0, // when the hint last changed
+    claimed = false,
     noticeFor = 0
   function event(k, p) {
     if (k === 'save') opts.save()
@@ -300,6 +314,8 @@ export function playWorld(root, chapter, run, opts) {
   get('.meters span').textContent = w.mission.role
   function showStep() {
     leg = w.leg
+    briefed = w.time
+    claimed = false
     root.dataset.verb = w.verb
     get('.actline b').textContent = w.act.place
     get('.actline span').textContent = 'Act ' + (leg.act + 1) + ' / 3'
@@ -359,6 +375,10 @@ export function playWorld(root, chapter, run, opts) {
     exhibits.hidden = v !== 'recover' || !!status || w.claimed
     if (v === 'recover') {
       if (w.claimed) {
+        if (!claimed) {
+          claimed = true
+          briefed = w.time
+        }
         fmt(get('.objective h3'), 'Carry the find to the exit')
         fmt(get('.objective p'), 'Run past the shades or fight them. Deliver the evidence between the flags.')
       } else {
@@ -420,7 +440,7 @@ export function playWorld(root, chapter, run, opts) {
                     ? Math.min(w.count, w.points.length) + ' / ' + w.points.length
                     : ''
     fmt(meter, strong + (w.timer > 0 ? '    ·    ' + Math.ceil(w.timer) + 's' : ''))
-    root.classList.toggle('brisk', v === 'fight' || v === 'boss' || w.elapsed > 4)
+    root.classList.toggle('brisk', v === 'fight' || v === 'boss' || w.time - briefed > 4)
     const hint = w.clearing
       ? 'Objective complete'
       : w.alert
@@ -512,6 +532,7 @@ export function playWorld(root, chapter, run, opts) {
       w.update(dt, input.read(dt, keys))
     },
     draw,
+    resume: () => input.reset(),
     suspend() {
       input.reset()
       score(null, 1)

@@ -758,7 +758,7 @@
   }
 }
 /* On a narrow screen the full briefing would hide distant enemies. The journal keeps the hint. */
-@media (max-aspect-ratio: 1/1), (max-width: 700px) {
+@media (max-aspect-ratio: 1/1), (max-width: 700px) and (min-height: 581px) {
   .world.brisk .objective p {
     display: none;
   }
