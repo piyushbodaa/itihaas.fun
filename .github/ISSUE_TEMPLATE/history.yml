@@ -1,0 +1,22 @@
+name: Historical correction
+description: Report a discrepancy with the textbook or syllabus.
+title: "[History] "
+body:
+  - type: input
+    id: chapter
+    attributes:
+      label: Class, book and chapter
+    validations:
+      required: true
+  - type: textarea
+    id: correction
+    attributes:
+      label: What is wrong and what would you change?
+    validations:
+      required: true
+  - type: input
+    id: citation
+    attributes:
+      label: Official source URL, edition and page
+    validations:
+      required: true

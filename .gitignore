@@ -1,0 +1,8 @@
+node_modules/
+dist/
+.vercel/
+.env*
+.vite/
+test-results/
+playwright-report/
+.DS_Store

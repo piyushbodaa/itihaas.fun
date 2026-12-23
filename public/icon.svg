@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
+ <rect width="256" height="256" rx="56" fill="#052f32"/>
+ <g fill="#f2bb60" transform="translate(128 128)">
+  <circle r="76" fill="none" stroke="#f2bb60" stroke-width="8"/>
+  <path id="p" d="M0-110 17-59 0-18-17-59Z"/>
+  <use href="#p" transform="rotate(45)"/>
+  <use href="#p" transform="rotate(90)"/>
+  <use href="#p" transform="rotate(135)"/>
+  <use href="#p" transform="rotate(180)"/>
+  <use href="#p" transform="rotate(225)"/>
+  <use href="#p" transform="rotate(270)"/>
+  <use href="#p" transform="rotate(315)"/>
+  <circle r="16"/>
+ </g>
+</svg>
