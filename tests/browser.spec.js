@@ -66,7 +66,7 @@ async function rewind(page, flat) {
 
 async function perform(page, s) {
   const result = await page.evaluate(
-    ({ frames, id, grade }) => {
+    async ({ frames, id, grade }) => {
       const get = (selector) => document.querySelector(selector)
       if (document.body.dataset.view === 'title') get('#select').click()
       else get('#over [data-do=chapters]').click()
@@ -74,6 +74,7 @@ async function perform(page, s) {
       get('[data-id="' + id + '"]').click()
       const movie = get('.film-name h2')?.textContent
       get('.skip').click()
+      while (!get('.vista')) await new Promise((r) => setTimeout(r, 20))
       window.advance()
       const renderer = get('.vista')?.hasAttribute('data-engine') ? 'webgl' : 'canvas'
       const gl = renderer === 'webgl' && get('.vista').getContext('webgl2')
@@ -145,7 +146,10 @@ test('a player can walk up to the deer, interact and resume the new checkpoint',
   await expect(page.locator('#popup')).toContainText('Rock shelter scout')
   await page.keyboard.press('Escape')
   await page.click('#pause')
-  await page.click('#paused [data-do=restart]')
+  await page.click('#restart')
+  await expect(page.locator('#restart')).toHaveText('Erase and restart')
+  expect((await data(page)).runs['fees1-4'].leg).toBe(1)
+  await page.click('#restart')
   await expect(page.locator('.film-name h2')).toHaveText('The missing pages')
 })
 
@@ -398,7 +402,9 @@ test('trailer labels, fallback replay, sail boost button, pause keyboard nav, an
   // Pause menu ignores held W repeats and accidental W taps so Space resumes instead of restarting.
   await page.keyboard.down('w')
   await page.evaluate(() => {
-    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'w', code: 'KeyW', repeat: true, bubbles: true }))
+    window.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'w', code: 'KeyW', repeat: true, bubbles: true }),
+    )
   })
   await page.keyboard.press('Escape')
   await expect(page.locator('#paused')).toBeVisible()
@@ -420,9 +426,7 @@ test('trailer labels, fallback replay, sail boost button, pause keyboard nav, an
   await page.keyboard.press('Escape')
   await expect(page.locator('#paused')).toBeVisible()
   await page.keyboard.press('ArrowDown')
-  await expect
-    .poll(() => page.evaluate(() => document.activeElement?.dataset?.do))
-    .toBe('replay-film')
+  await expect.poll(() => page.evaluate(() => document.activeElement?.dataset?.do)).toBe('replay-film')
   await page.keyboard.press('q')
   await expect(page.locator('#paused')).toBeVisible()
 
@@ -477,11 +481,12 @@ test('holding Enter at the end of a chapter does not skip the results screen', a
   const s = stories[0]
   const frames = record(s)
   await page.evaluate(
-    ({ frames, id, grade }) => {
+    async ({ frames, id, grade }) => {
       document.querySelector('#select').click()
       document.querySelector('[data-grade="' + grade + '"]').click()
       document.querySelector('[data-id="' + id + '"]').click()
       document.querySelector('.skip').click()
+      while (!document.querySelector('.vista')) await new Promise((r) => setTimeout(r, 20))
       window.advance()
       for (const buttons of frames) window.advance(buttons)
     },
@@ -517,6 +522,168 @@ test('holding Enter at the end of a chapter does not skip the results screen', a
   // A fresh (non-repeat) Enter press advances to the next chapter.
   await page.keyboard.press('Enter')
   await expect(page.locator('#over')).toBeHidden()
+})
+
+// Start the page from a chosen checkpoint.
+async function resume(page, id, run = {}, stars = {}) {
+  await page.evaluate(
+    ([key, id, run, stars]) =>
+      localStorage.setItem(
+        key,
+        JSON.stringify({
+          current: id,
+          runs: { [id]: { found: 0, leg: 0, misses: 0, relics: 0, watched: true, ...run } },
+          stars,
+        }),
+      ),
+    [saveKey, id, run, stars],
+  )
+  await page.reload()
+  await page.click('#begin')
+  await expect(page.locator('.vista')).toBeVisible()
+}
+
+test('the journal opens from the keyboard, and Hindi layouts can move', async ({ page }) => {
+  await resume(page, 'fees1-4')
+  await page.keyboard.press('j')
+  await expect(page.locator('#popup')).toContainText('Rock shelter scout')
+  await page.keyboard.press('Escape')
+  await expect(page.locator('#popup')).toBeHidden()
+  await page.keyboard.press('Tab')
+  await page.focus('#journal')
+  await page.keyboard.press('Enter')
+  await expect(page.locator('#popup')).toBeVisible()
+  await page.keyboard.press('Escape')
+  // Once the player moves on, Space is a jump again.
+  await page.keyboard.press('w')
+  await page.keyboard.press('Space')
+  await expect(page.locator('#popup')).toBeHidden()
+
+  const start = Number(await page.getAttribute('#field', 'data-distance'))
+  const key = (type) =>
+    page.evaluate(
+      (type) =>
+        document.body.dispatchEvent(
+          new KeyboardEvent(type, { key: 'ै', code: 'KeyW', bubbles: true, cancelable: true }),
+        ),
+      type,
+    )
+  await key('keydown')
+  await expect
+    .poll(async () => Number(await page.getAttribute('#field', 'data-distance')))
+    .toBeLessThan(start - 1)
+  await key('keyup')
+})
+
+test('losing the window pauses a mission, and two tabs keep both chapters', async ({ page, context }) => {
+  const other = await context.newPage()
+  await other.goto('/')
+  await resume(page, 'fees1-4', { leg: 1 })
+  await page.evaluate(() => window.dispatchEvent(new Event('blur')))
+  await expect(page.locator('#paused')).toBeVisible()
+  await other.click('#select')
+  await other.click('[data-grade="8"]')
+  await other.click('[data-id="hees1-3"]')
+  await expect.poll(async () => Object.keys((await data(page)).runs).sort()).toEqual(['fees1-4', 'hees1-3'])
+  await page.click('[data-do=resume]')
+  await page.click('#pause')
+  await page.click('#restart')
+  await page.click('#restart')
+  await expect.poll(async () => (await data(page)).runs['fees1-4'].leg).toBe(0)
+  expect(Object.keys((await data(page)).runs)).toContain('hees1-3')
+})
+
+test('a stalled film falls back to stills and can be resumed', async ({ page }) => {
+  const mp4 = await page.evaluate(() =>
+    document.createElement('video').canPlayType('video/mp4; codecs="avc1.42E01E"'),
+  )
+  test.skip(!mp4, 'This Chromium build has no H.264 codec')
+  await page.route('**/film/**', async (route) => {
+    await new Promise((r) => setTimeout(r, 6500))
+    await route.continue()
+  })
+  await page.click('#begin')
+  await expect(page.locator('.fallback')).toBeVisible({ timeout: 9000 })
+  await page.click('.play-film')
+  await expect(page.locator('.fallback')).toHaveCount(0)
+  await expect.poll(() => page.locator('video').evaluate((v) => v.currentTime)).toBeGreaterThan(0)
+})
+
+test('only the soundtrack in use keeps playing when volume is read-only, as on iOS', async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(HTMLMediaElement.prototype, 'volume', { get: () => 1, set() {} })
+    window.tracks = []
+    const Native = window.Audio
+    window.Audio = function (src) {
+      const a = new Native(src)
+      window.tracks.push(a)
+      return a
+    }
+  })
+  const playing = () =>
+    page.evaluate(() => window.tracks.filter((a) => !a.paused).map((a) => a.src.split('/').pop()))
+  await resume(page, 'fees1-4', { leg: 4 })
+  await expect(page.locator('#field')).toHaveAttribute('data-verb', 'fight')
+  await expect.poll(playing).toEqual(['shades.mp3'])
+  await page.click('#pause')
+  await page.click('#paused [data-do=home]')
+  await page.click('#select')
+  await page.click('[data-id="fees1-5"]')
+  await page.click('.skip')
+  await expect.poll(playing).toEqual(['hills.mp3'])
+})
+
+test('answer cards and actions keep clear of each other on touch screens', async ({ browser, baseURL }) => {
+  for (const [width, height] of [
+    [360, 640],
+    [667, 375],
+    [740, 360],
+    [844, 390],
+    [1024, 768],
+  ]) {
+    const page = await browser.newPage({
+      viewport: { width, height },
+      isMobile: true,
+      hasTouch: true,
+      reducedMotion: 'reduce',
+    })
+    await page.goto(baseURL)
+    await resume(page, 'jess3-5', { leg: 1 })
+    await expect(page.locator('.fork')).toBeVisible()
+    const clashes = await page.evaluate(() => {
+      const box = (el) => el.getBoundingClientRect()
+      const cards = [...document.querySelectorAll('.fork > div')]
+      const rest = [...document.querySelectorAll('.stick, .vitals, .objective, [data-control]:not([hidden])')]
+      const hit = (a, b) =>
+        a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1
+      return cards.flatMap((c) =>
+        rest.filter((r) => hit(box(c), box(r))).map((r) => r.className || r.dataset.control),
+      )
+    })
+    expect(clashes, width + 'x' + height).toEqual([])
+    await page.close()
+  }
+})
+
+test('a gamepad can start, pause and resume, and a wrong mission link says so', async ({ page }) => {
+  await page.addInitScript(() => {
+    window.pad = { axes: [0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false })) }
+    navigator.getGamepads = () => [window.pad]
+  })
+  const press = async (i) => {
+    await page.evaluate((i) => (window.pad.buttons[i].pressed = true), i)
+    await page.waitForTimeout(120)
+    await page.evaluate((i) => (window.pad.buttons[i].pressed = false), i)
+    await page.waitForTimeout(120)
+  }
+  await page.goto('/?mission=nope')
+  await expect(page.locator('#invitation')).toContainText('Mission not found')
+  await press(0)
+  await expect(page.locator('.film-name')).toBeVisible()
+  await press(9)
+  await expect(page.locator('#paused')).toBeVisible()
+  await press(9)
+  await expect(page.locator('#paused')).toBeHidden()
 })
 
 // Run the accelerated renders last so they do not compete with real-time input tests.

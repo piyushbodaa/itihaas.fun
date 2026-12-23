@@ -3,7 +3,17 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { stories } from '../src/stories.js'
 import { books, reading } from '../src/sources.js'
-import { main, nextChapter, fresh, stamp, loadGame, closeStory, valid, isFinale } from '../src/campaign.js'
+import {
+  main,
+  nextChapter,
+  fresh,
+  stamp,
+  loadGame,
+  mergeSaves,
+  closeStory,
+  valid,
+  isFinale,
+} from '../src/campaign.js'
 
 test('the path follows the printed books and keeps the syllabus supplement separate', () => {
   assert.deepEqual(
@@ -87,4 +97,23 @@ test('each stop has an original film, captions, interactive story and ending', (
       title,
     )
   }
+})
+
+test('continuing skips finished chapters and two tabs keep each other’s progress', () => {
+  const [a, b, c] = main
+  const game = loadGame({ current: a.id, runs: { [a.id]: { ...fresh(), found: 3 } }, stars: { [b.id]: 3 } })
+  closeStory(game, a)
+  assert.equal(game.current, c.id)
+
+  const mine = loadGame({ current: a.id, runs: { [a.id]: { ...fresh(), leg: 2 } }, stars: { [c.id]: 1 } })
+  const theirs = loadGame({
+    current: b.id,
+    runs: { [a.id]: fresh(), [b.id]: { ...fresh(), leg: 4 } },
+    stars: { [c.id]: 3 },
+  })
+  mergeSaves(mine, theirs, a.id)
+  assert.equal(mine.current, a.id)
+  assert.equal(mine.runs[a.id].leg, 2)
+  assert.equal(mine.runs[b.id].leg, 4)
+  assert.equal(mine.stars[c.id], 3)
 })

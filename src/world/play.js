@@ -90,7 +90,10 @@ function controls(root) {
   for (const k of ['pointercancel', 'pointerup']) root.addEventListener(k, release, options)
   root.addEventListener('contextmenu', (e) => e.preventDefault(), options)
   window.addEventListener('blur', reset, options)
+  // A button still held from a menu is not a new action.
   const lastPad = []
+  const gamepad = () => [...(navigator.getGamepads?.() || [])].find(Boolean)
+  gamepad()?.buttons.forEach((b, i) => (lastPad[i] = b.pressed))
   return {
     reset,
     destroy() {
@@ -103,7 +106,7 @@ function controls(root) {
       return tilt
     },
     read(dt, keys) {
-      const pad = navigator.getGamepads?.()[0]
+      const pad = gamepad()
       let side = x + keys.x,
         forward = z + keys.z
       if (pad) {
@@ -156,7 +159,8 @@ const actionIcons = {
   'Read trace': '<circle cx="12" cy="12" r="9"/><path d="m6 18 4-8 8-4-4 8z"/>',
   Speak: '<path d="M21 12a8 8 0 0 1-11.5 7.2L4 20l1.1-4.4A8 8 0 1 1 21 12Z"/>',
   Confirm: '<path d="m4 12 5 5L20 6" stroke-width="2.4"/>',
-  Ignite: '<path d="M12 3c2 3.5 5 5.5 5 9.5a5 5 0 0 1-10 0c0-2 .9-3.9 2.2-5.4.2 1.6 1 2.4 1.8 2.4.6-2.2 1-4.2 1-6.5Z"/>',
+  Ignite:
+    '<path d="M12 3c2 3.5 5 5.5 5 9.5a5 5 0 0 1-10 0c0-2 .9-3.9 2.2-5.4.2 1.6 1 2.4 1.8 2.4.6-2.2 1-4.2 1-6.5Z"/>',
   Turn: '<path d="M3 12a9 9 0 1 0 3-6.7L3 8m0-5v5h5"/>',
   Touch: '<circle cx="12" cy="12" r="4"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3"/>',
   Collect: '<path d="M12 4v11m-4-4 4 4 4-4M5 19h14"/>',
@@ -164,12 +168,13 @@ const actionIcons = {
   Boost: '<path d="m4 5 7 7-7 7m8-14 7 7-7 7"/>',
 }
 const music = {}
-function soundtrack(signal) {
+// iOS ignores HTMLMediaElement.volume, so the crossfade runs through Web Audio gain nodes.
+function soundtrack(signal, audio) {
   for (const key of ['hills', 'shades']) {
     if (!music[key]) {
       const a = (music[key] = new Audio('/score/' + key + '.mp3'))
       a.loop = true
-      a.volume = 0
+      a.level = 0
     }
   }
   let pending = null,
@@ -180,9 +185,15 @@ function soundtrack(signal) {
   window.addEventListener('pointerdown', unblock, { signal })
   window.addEventListener('keydown', unblock, { signal })
   return (track, dt) => {
+    const context = audio()
     for (const [key, a] of Object.entries(music)) {
       const active = key === track
-      if (active && a.paused && pending !== key && !blocked) {
+      if (!a.gain && context?.state === 'running') {
+        a.gain = context.createGain()
+        a.gain.gain.value = 0
+        context.createMediaElementSource(a).connect(a.gain).connect(context.destination)
+      }
+      if (active && a.gain && a.paused && pending !== key && !blocked) {
         pending = key
         a.play()
           .then(() => {
@@ -193,11 +204,12 @@ function soundtrack(signal) {
             if (pending === key) pending = null
           })
       }
-      a.volume += ((active ? 0.31 : 0) - a.volume) * Math.min(dt * 3, 1)
-      if (!track || (!active && a.volume < 0.002)) {
+      a.level += ((active ? 0.31 : 0) - a.level) * Math.min(dt * 3, 1)
+      if (!track || (!active && a.level < 0.002)) {
         a.pause()
-        a.volume = 0
+        a.level = 0
       }
+      if (a.gain) a.gain.gain.value = a.level
     }
   }
 }
@@ -245,7 +257,7 @@ export function playWorld(root, chapter, run, opts) {
     meter = get('.progress-line')
   const input = controls(root)
   const scoreAbort = new AbortController()
-  const score = soundtrack(scoreAbort.signal)
+  const score = soundtrack(scoreAbort.signal, opts.audio)
   const useSvg = use.querySelector('svg')
   let lastIcon = ''
   let renderer,
@@ -408,6 +420,7 @@ export function playWorld(root, chapter, run, opts) {
                     ? Math.min(w.count, w.points.length) + ' / ' + w.points.length
                     : ''
     fmt(meter, strong + (w.timer > 0 ? '    ·    ' + Math.ceil(w.timer) + 's' : ''))
+    root.classList.toggle('brisk', v === 'fight' || v === 'boss' || w.elapsed > 4)
     const hint = w.clearing
       ? 'Objective complete'
       : w.alert
@@ -427,7 +440,7 @@ export function playWorld(root, chapter, run, opts) {
     if (battle(v) || (v === 'recover' && (!reach || w.threat)))
       guide = touch() ? 'Hold Strike  ·  Dodge on red' : 'Hold E to strike   ·   Shift to dodge'
     else if (v === 'leap')
-      guide = touch() ? 'Tap Jump two strides before the log' : 'Space   ·   Jump over the obstacle'
+      guide = touch() ? 'Tap Jump before the obstacle' : 'Space   ·   Jump over the obstacle'
     else if (w.nearbyRelic) guide = key + 'Read trace'
     else if (w.prompt === 'Cast')
       guide =

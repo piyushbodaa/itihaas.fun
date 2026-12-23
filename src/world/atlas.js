@@ -81,7 +81,7 @@ export function atlas(root, w) {
     for (const e of w.enemies)
       if (e.hp > 0) {
         if (e.charge) dot(e.aim, '#ff273697', e.radius)
-        dot(e, '#361f35', e.boss ? 1.1 : 0.7, e.hp + ' HP')
+        dot(e, '#361f35', e.boss ? 1.1 : 0.7, Math.ceil(e.hp) + ' HP')
       }
     if ((!w.points.length && !w.enemies.length) || ['sneak', 'leap'].includes(w.verb))
       dot(w.target, '#ffd482', 0.83, w.verb === 'deer' ? 'Deer' : '')

@@ -103,6 +103,23 @@ h2 {
 [hidden] {
   display: none !important;
 }
+.no-script {
+  position: fixed;
+  inset: 0 0 auto;
+  z-index: 9;
+  padding: 14px;
+  text-align: center;
+  background: var(--deep);
+}
+#field.loading {
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  font: 20px/1.4 var(--serif);
+}
+#field.loading .plate {
+  margin: 18px auto;
+}
 #backdrop,
 .screen,
 #game,
