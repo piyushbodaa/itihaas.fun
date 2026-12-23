@@ -44,13 +44,13 @@ export const center = (id, z) => 1.95 * (Math.sin(z * 0.063 + id) - Math.sin(id)
 export function terrain(map, x, z) {
   const land = map.acts.find((a) => z < a.end) || map.acts[2]
   const t = clamp((z - land.start) / (land.end - land.start), 0, 1)
-  const water = map.rivers.find((s) => z >= s.start && z <= s.end)
+  const water = map.rivers.find((s) => z >= s.start - 3 && z <= s.end + 1)
   const path = x - center(map.id, z)
   const flat = (s) => 0.57 * Math.sin(s * 0.087 + map.id) + 0.24 * Math.sin(s * 0.167)
   if (water && Math.abs(path) < 9.7) return water.y
   let y = land.base + land.rise * t * t * (3 - 2 * t) + flat(z) + 0.08 * Math.sin(x * 0.68 + z * 0.18)
   for (const r of map.rivers) {
-    const edge = Math.max(0, r.start - z, z - r.end)
+    const edge = Math.max(0, r.start - 3 - z, z - (r.end + 1))
     if (edge < 5 && Math.abs(path) < 10) y = r.y + (y - r.y) * clamp(edge / 5, 0, 1)
   }
   return y
@@ -121,13 +121,18 @@ export function layout(id) {
       map.steps.push(leg)
     })
     act.end = z
-    const relicZ = act.start + Math.min(6, (map.steps[act.first].end - act.start) * 0.5)
-    act.relic = { x: center(id, relicZ) + (rand() > 0.5 ? 7 : -7), z: relicZ }
+    const actSteps = map.steps.slice(act.first)
+    const anchor =
+      actSteps.find((s) => battle(s.verb) || s.verb === 'recover') ||
+      actSteps.find((s) => s.verb !== 'sail') ||
+      actSteps[0]
+    const relicZ = anchor.start + Math.min(4.5, (anchor.end - anchor.start) * 0.45)
+    act.relic = { x: center(id, relicZ) + (rand() > 0.5 ? 6.2 : -6.2), z: relicZ }
     base += rise
   })
   map.length = z
   for (const r of map.rivers) r.y = 0
-  for (const r of map.rivers) r.y = terrain(map, center(id, r.start), r.start - 5) - 0.2
+  for (const r of map.rivers) r.y = terrain(map, center(id, r.start), r.start - 8) - 0.2
   return map
 }
 
@@ -141,10 +146,12 @@ export function resumeMission(chapter, run) {
     run.found = 0
     run.speech = false
     run.misses = 0
+    run.rejected = 0
   }
   run.found = layout(chapter.art).steps[run.leg].act
   run.legacy = clamp(run.legacy | 0, 0, 3)
   run.relics = (run.relics | 0) & 7
+  run.rejected = (run.rejected | 0) & 7
 }
 
 const combatTips = {
@@ -176,6 +183,7 @@ export class Expedition {
     this.mission = missions[chapter.art - 1]
     this.trait = this.mission.talent
     this.maxHp = this.trait === 'keeper' ? 12 : 10
+    this.recallMax = this.trait === 'scholar' ? 0.95 : 1.65
     this.range = ['scholar', 'scout'].includes(this.trait) ? 8 : 6
     this.events = events
     this.run = run
@@ -214,12 +222,23 @@ export class Expedition {
   get inReach() {
     return distance(this.p, this.target) < (this.verb === 'deer' ? 2.9 : 2.5)
   }
+  get threat() {
+    return (
+      this.verb === 'recover' &&
+      !this.claimed &&
+      this.enemies.some((e) => e.hp > 0 && e.awake && distance(e, this.p) < 3.5)
+    )
+  }
   get prompt() {
     if (this.pause) return this.pause.type === 'fail' ? 'Retry' : 'Continue'
     if (this.nearbyRelic) return 'Read trace'
     if (battle(this.verb) || this.verb === 'dig') return 'Strike'
-    if (this.verb === 'recover' && this.inReach) return this.claimed ? 'Deliver' : 'Inspect'
-    if (this.verb === 'ride' || this.verb === 'sail') return 'Boost'
+    if (this.verb === 'recover') {
+      if (this.threat) return 'Strike'
+      if (this.inReach) return this.claimed ? 'Deliver' : 'Inspect'
+      return 'Strike'
+    }
+    if (this.verb === 'ride' || this.verb === 'sail') return ''
     if (this.verb === 'flow') return 'Turn'
     if (this.verb === 'choose') return 'Confirm'
     if (['scan', 'signal'].includes(this.verb) && !this.target.revealed) return 'Cast'
@@ -228,7 +247,7 @@ export class Expedition {
     if (this.verb === 'give') return 'Deliver'
     if (this.verb === 'deer') return 'Touch'
     if (this.verb === 'take' || this.verb === 'scan') return 'Collect'
-    return 'Strike'
+    return ''
   }
   get hint() {
     return (
@@ -247,6 +266,7 @@ export class Expedition {
       this.count =
       this.dash =
       this.cool =
+      this.turnCool =
       this.atk =
       this.hitstop =
       this.inv =
@@ -261,12 +281,17 @@ export class Expedition {
       this.timer =
       this.wave =
         0
+    const rejectedMask = ['recover', 'choose'].includes(leg.verb) ? (this.run.rejected | 0) : 0
     this.points =
-      leg.points?.map((t, i) => ({ ...t, turns: ((this.chapter.art + i * 2 + leg.index) % 3) + 1 })) || []
+      leg.points?.map((t, i) => ({
+        ...t,
+        turns: ((this.chapter.art + i * 2 + leg.index) % 3) + 1,
+        rejected: Boolean(rejectedMask & (1 << i)),
+      })) || []
     this.claimed = false
     this.stone = 5
     this.ward = { ...leg.point, z: leg.start + 6, hp: this.trait === 'keeper' ? 10 : 7 }
-    this.pack = this.run.cargo === true
+    this.pack = this.run.cargo === true || leg.verb === 'give'
     this.enemies = []
     this.followers = []
     this.deer = { x: center(this.chapter.art, leg.start + 3), z: leg.start + 3 }
@@ -355,6 +380,7 @@ export class Expedition {
   advance() {
     const { run, leg } = this
     run.leg++
+    run.rejected = 0
     if (leg.verb === 'take') run.cargo = true
     if (leg.verb === 'give' || leg.last) run.cargo = false
     if (leg.last) {
@@ -438,7 +464,15 @@ export class Expedition {
     }
   }
   throwDisc() {
-    if (this.recall > 0 || this.cast > 0 || this.dash > 0 || this.stun > 0 || this.disc) return
+    if (
+      this.recall > 0 ||
+      this.cast > 0 ||
+      this.dash > 0 ||
+      this.stun > 0 ||
+      this.disc ||
+      ['ride', 'sail'].includes(this.verb)
+    )
+      return
     const p = this.p,
       v = this.verb
     let t = this.target
@@ -458,7 +492,7 @@ export class Expedition {
         this.message('Move within ' + max + ' m and cast again.', 1.8)
     } else p.facing = Math.atan2(t.x - p.x, t.z - p.z)
     this.cast = 0.3
-    this.recall = this.trait === 'scholar' ? 0.95 : 1.65
+    this.recall = this.recallMax
     this.disc = { x: p.x, z: p.z, t, a: 0, from: { x: p.x, z: p.z } }
     this.events('cast', p)
   }
@@ -510,7 +544,8 @@ export class Expedition {
     }
     const v = this.verb,
       t = this.target
-    if (v === 'recover' && this.inReach) {
+    if (v === 'recover') {
+      if (this.threat || !this.inReach) return this.strike()
       if (this.claimed) {
         this.clear()
         return
@@ -520,8 +555,10 @@ export class Expedition {
         this.pause = { type: 'find', title: models[t.model], body: this.leg.why }
         this.events('point', this.p)
       } else {
+        const idx = this.points.indexOf(t)
         if (!t.rejected) this.run.misses++
         t.rejected = true
+        if (idx >= 0) this.run.rejected = (this.run.rejected | 0) | (1 << idx)
         this.events('save')
         this.pause = {
           type: 'hint',
@@ -540,11 +577,9 @@ export class Expedition {
       return
     }
     if (v === 'choose' && !t.correct) {
-      if (t.rejected) {
-        this.message('Try the other banner.')
-        return
-      }
+      const idx = this.points.indexOf(t)
       t.rejected = true
+      if (idx >= 0) this.run.rejected = (this.run.rejected | 0) | (1 << idx)
       this.run.misses++
       this.pause = { type: 'hint', title: 'Follow the evidence', body: this.leg.hint }
       this.events('save')
@@ -552,8 +587,8 @@ export class Expedition {
       return
     }
     if (v === 'flow') {
-      if (this.cool > 0) return
-      this.cool = 0.21
+      if (this.turnCool > 0) return
+      this.turnCool = 0.21
       this.events('turn', t)
       if (--t.turns > 0) return
     }
@@ -669,7 +704,9 @@ export class Expedition {
       if (next && p.z >= next.z - 0.37) {
         if (p.y < 0.52) {
           p.z = next.z - 1.35
+          p.vx = 0
           p.vz = 0
+          this.dash = 0
           this.stun = 0.18
           this.message('Jump about two strides before the obstacle.')
           this.events('bump', p)
@@ -754,7 +791,19 @@ export class Expedition {
       if (this.clearing <= 0) this.advance()
       return
     }
-    for (const k of ['cool', 'stun', 'dash', 'recall', 'inv', 'cast', 'atk', 'alert', 'auto', 'pulse'])
+    for (const k of [
+      'cool',
+      'turnCool',
+      'stun',
+      'dash',
+      'recall',
+      'inv',
+      'cast',
+      'atk',
+      'alert',
+      'auto',
+      'pulse',
+    ])
       this[k] = Math.max(0, this[k] - dt)
     const p = this.p,
       v = this.verb
@@ -776,7 +825,7 @@ export class Expedition {
     const boost = vehicle && input.use && !this.nearbyRelic
     if (
       (input.use && !boost) ||
-      (input.hold && (battle(v) || v === 'dig' || (v === 'recover' && !this.inReach)))
+      (input.hold && (battle(v) || v === 'dig' || (v === 'recover' && (!this.inReach || this.threat))))
     )
       this.use()
     if (this.pause || this.clearing) return
@@ -827,7 +876,16 @@ export class Expedition {
     p.x += p.vx * dt
     p.z += p.vz * dt
     this.motion += dt * Math.hypot(p.vx, p.vz)
-    p.z = clamp(p.z, this.leg.start - 5, v === 'deer' ? this.leg.end - 1.54 : this.leg.end + 1.25)
+    let minZ = this.leg.start - 5
+    if (
+      this.relic &&
+      !timed(v) &&
+      v !== 'sail' &&
+      this.relic.z < minZ + 1 &&
+      !this.map.rivers.some((r) => r.start < this.leg.start && r.end > this.relic.z)
+    )
+      minZ = Math.min(minZ, this.relic.z - 1)
+    p.z = clamp(p.z, minZ, v === 'deer' ? this.leg.end - 1.54 : this.leg.end + 1.25)
     if (['ride', 'sail', 'race'].includes(v)) p.z = Math.min(p.z, this.target.z + 2)
     if (['trail', 'signal', 'flow', 'light', 'scan', 'escort'].includes(v))
       p.z = Math.min(p.z, this.target.z + 1.5)

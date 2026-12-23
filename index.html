@@ -52,11 +52,12 @@
           <div id="chapter-info"></div>
         </header>
         <div id="field"></div>
+        <div id="cinema-layer" hidden></div>
       </div>
-      <div id="paused" class="screen veil">
+      <div id="paused" class="screen veil" role="dialog" aria-modal="true" aria-labelledby="pause-title">
         <div class="panel small">
           <div data-seal></div>
-          <h2>Journey paused</h2>
+          <h2 id="pause-title">Journey paused</h2>
           <p id="pause-detail"></p>
           <button class="plate gold" data-do="resume">Resume</button>
           <button id="replay-story" class="plate" data-do="replay-film">Replay story</button>
@@ -65,7 +66,7 @@
           <p class="leave fine" hidden>Press Q to go back to Game Vibes</p>
         </div>
       </div>
-      <div id="over" class="screen veil">
+      <div id="over" class="screen veil" role="dialog" aria-modal="true" aria-labelledby="over-title">
         <div class="panel small">
           <div class="memory">
             <img id="memory-photo" alt="" />
@@ -84,9 +85,9 @@
           </div>
         </div>
       </div>
-      <div id="help" class="screen veil">
+      <div id="help" class="screen veil" role="dialog" aria-modal="true" aria-labelledby="help-title">
         <div class="panel small">
-          <h2>How to play</h2>
+          <h2 id="help-title">How to play</h2>
           <div class="instructions">
             <p>
               <b>Join Mira.</b> Her grandmother’s journal has gone blank. Each chapter starts with a short

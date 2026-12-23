@@ -111,3 +111,96 @@ test('standing in the guardian’s warning circles costs health and retry restor
   assert.equal(w.p.hp, w.maxHp)
   assert.equal(run.found, 2)
 })
+
+test('spinning compasses stay out of rivers and remain reachable during combat', () => {
+  for (const s of stories) {
+    const map = layout(s.art)
+    for (let i = 0; i < 3; i++) {
+      const act = map.acts[i]
+      const rel = act.relic
+      assert.ok(rel, `${s.id} act ${i + 1}`)
+      assert.equal(
+        map.rivers.some((r) => rel.z >= r.start - 3 && rel.z <= r.end + 1),
+        false,
+        `${s.id} act ${i + 1} relic in river`,
+      )
+      const combatSteps = map.steps.filter(
+        (st) => st.act === i && ['fight', 'boss', 'guard', 'recover'].includes(st.verb),
+      )
+      if (combatSteps.length) {
+        assert.ok(
+          combatSteps.some((st) => st.start - 5 <= rel.z + 2 && rel.z <= st.end + 1.25),
+          `${s.id} act ${i + 1} relic unreachable in combat`,
+        )
+      }
+    }
+  }
+})
+
+test('fighting near a recover stand defends instead of deducting a star, and rejected stands persist', () => {
+  const s = stories[0]
+  const recLeg = layout(s.art).steps.findIndex((l) => l.verb === 'recover')
+  const run = { ...fresh(), leg: recLeg }
+  const w = new Expedition(s, run)
+  const wrong = w.points.find((p) => p.model !== w.leg.correct)
+  Object.assign(w.p, { x: wrong.x, z: wrong.z })
+  const foe = w.enemies[0]
+  Object.assign(foe, { x: wrong.x + 1.5, z: wrong.z, awake: true })
+  assert.equal(w.threat, true)
+  assert.equal(w.prompt, 'Strike')
+  const hpBefore = foe.hp
+  w.update(0.01, { use: true })
+  assert.equal(w.pause, null)
+  assert.equal(run.misses, 0)
+  assert.ok(foe.hp < hpBefore)
+
+  // Once the threat is gone, inspecting the wrong stand persists its rejection across reload/retry.
+  foe.hp = 0
+  w.atk = 0
+  w.hitstop = 0
+  w.update(0.01, { use: true })
+  assert.equal(w.pause?.type, 'hint')
+  assert.equal(run.misses, 1)
+  assert.ok(run.rejected > 0)
+  const reloaded = new Expedition(s, JSON.parse(JSON.stringify(run)))
+  assert.equal(reloaded.points.filter((p) => p.rejected).length, 1)
+})
+
+test('prompts, scholar recall, flow cooldown, sail cast block, and leap bump behave cleanly', () => {
+  // Sail blocks compass cast and does not label use as Strike.
+  const sailStory = stories.find((s) => layout(s.art).steps[0].verb === 'sail')
+  const sail = new Expedition(sailStory, { ...fresh(), leg: 0 })
+  assert.equal(sail.prompt, '')
+  sail.update(0.01, { cast: true })
+  assert.equal(sail.disc, null)
+  assert.equal(sail.cast, 0)
+
+  // Scholar compass recall matches recallMax.
+  const scholarStory = stories.find((s) => missions[s.art - 1].talent === 'scholar')
+  const fightLeg = layout(scholarStory.art).steps.findIndex((l) => l.verb !== 'sail' && l.verb !== 'ride')
+  const scholar = new Expedition(scholarStory, { ...fresh(), leg: fightLeg })
+  assert.equal(scholar.recallMax, 0.95)
+  scholar.throwDisc()
+  assert.equal(scholar.recall, scholar.recallMax)
+
+  // Flow valve turns are independent from dodge cooldown.
+  const flowStory = stories.find((s) => layout(s.art).steps.some((l) => l.verb === 'flow'))
+  const flowLeg = layout(flowStory.art).steps.findIndex((l) => l.verb === 'flow')
+  const flow = new Expedition(flowStory, { ...fresh(), leg: flowLeg })
+  Object.assign(flow.p, { x: flow.target.x, z: flow.target.z })
+  flow.cool = 0.9
+  const turnsBefore = flow.target.turns
+  flow.use()
+  assert.equal(flow.target.turns, turnsBefore - 1)
+
+  // Rolling into a leap log clears dash velocity so it does not double-bump.
+  const leapStory = stories[0]
+  const leapLeg = layout(leapStory.art).steps.findIndex((l) => l.verb === 'leap')
+  const leap = new Expedition(leapStory, { ...fresh(), leg: leapLeg })
+  leap.dash = 0.35
+  leap.p.z = leap.points[0].z - 0.1
+  leap.p.y = 0
+  leap.travel(0.01)
+  assert.equal(leap.dash, 0)
+  assert.equal(leap.p.vz, 0)
+})
