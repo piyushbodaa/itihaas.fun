@@ -44,13 +44,13 @@ export const center = (id, z) => 1.95 * (Math.sin(z * 0.063 + id) - Math.sin(id)
 export function terrain(map, x, z) {
   const land = map.acts.find((a) => z < a.end) || map.acts[2]
   const t = clamp((z - land.start) / (land.end - land.start), 0, 1)
-  const water = map.rivers.find((s) => z >= s.start - 3 && z <= s.end + 1)
+  const water = map.rivers.find((s) => z >= s.waterStart && z <= s.waterEnd)
   const path = x - center(map.id, z)
   const flat = (s) => 0.57 * Math.sin(s * 0.087 + map.id) + 0.24 * Math.sin(s * 0.167)
   if (water && Math.abs(path) < 9.7) return water.y
   let y = land.base + land.rise * t * t * (3 - 2 * t) + flat(z) + 0.08 * Math.sin(x * 0.68 + z * 0.18)
   for (const r of map.rivers) {
-    const edge = Math.max(0, r.start - 3 - z, z - (r.end + 1))
+    const edge = Math.max(0, r.waterStart - z, z - r.waterEnd)
     if (edge < 5 && Math.abs(path) < 10) y = r.y + (y - r.y) * clamp(edge / 5, 0, 1)
   }
   return y
@@ -117,7 +117,11 @@ export function layout(id) {
       else if (verb === 'sneak') leg.points = group(4, 0, 'watch').slice(0, 3)
       else if (verb === 'leap') leg.points = group(4, 0, 'log').slice(0, 3)
       else if (verb === 'trail') leg.points = group(6, 4, 'track')
-      if (verb === 'sail') map.rivers.push(leg)
+      if (verb === 'sail') {
+        leg.waterStart = start === 0 ? -4 : start + 2
+        leg.waterEnd = z
+        map.rivers.push(leg)
+      }
       map.steps.push(leg)
     })
     act.end = z
@@ -131,8 +135,14 @@ export function layout(id) {
     base += rise
   })
   map.length = z
-  for (const r of map.rivers) r.y = 0
-  for (const r of map.rivers) r.y = terrain(map, center(id, r.start), r.start - 8) - 0.2
+  const rivers = map.rivers
+  map.rivers = []
+  for (const r of rivers) {
+    const y0 = terrain(map, center(id, r.start), r.start)
+    const y1 = terrain(map, center(id, r.end), r.end)
+    r.y = Math.min(y0, y1) - 0.35
+  }
+  map.rivers = rivers
   return map
 }
 
@@ -312,9 +322,12 @@ export class Expedition {
         e.wait = 0.1
       })
     if (['ride', 'sail'].includes(leg.verb)) {
-      p.z = leg.start
+      p.z = leg.verb === 'sail' && leg.start > 0 ? leg.start + 5 : leg.start
       p.x = center(this.chapter.art, p.z)
       p.facing = 0
+    } else if (leg.index > 0 && this.map.steps[leg.index - 1].verb === 'sail' && p.z < leg.start + 1) {
+      p.z = leg.start + 1
+      if (reset) p.x = center(this.chapter.art, p.z)
     }
     if (leg.verb === 'sneak') this.patrol(0)
     this.events('leg', leg)
@@ -876,7 +889,12 @@ export class Expedition {
     p.x += p.vx * dt
     p.z += p.vz * dt
     this.motion += dt * Math.hypot(p.vx, p.vz)
-    let minZ = this.leg.start - 5
+    let minZ =
+      v === 'sail'
+        ? this.leg.waterStart + 2.5
+        : this.leg.index > 0 && this.map.steps[this.leg.index - 1].verb === 'sail'
+          ? this.leg.start + 0.5
+          : this.leg.start - 5
     if (
       this.relic &&
       !timed(v) &&

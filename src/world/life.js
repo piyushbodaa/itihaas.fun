@@ -117,7 +117,7 @@ export function life(scene, w, materials, blob, simple) {
     const special = [7, 9, 11, 37].includes(id)
     for (let i = act.start + 9; i < act.end; i += 13) {
       let side = r() > 0.5 ? 1 : -1
-      const water = map.rivers.some((a) => i > a.start - 4 && i < a.end + 3)
+      const water = map.rivers.some((a) => i >= a.waterStart && i <= a.waterEnd)
       const offset = water ? 9.3 : 8.95 + r() * 0.65
       let x = center(id, i) + side * offset
       if (act.relic && Math.hypot(x - act.relic.x, i - act.relic.z) < 4) {
@@ -167,7 +167,7 @@ export function life(scene, w, materials, blob, simple) {
         z >= 0 &&
         z < map.length &&
         !animals.includes(habitat(z)) &&
-        !map.rivers.some((a) => z > a.start && z < a.end) &&
+        !map.rivers.some((a) => z > a.waterStart - 1 && z < a.waterEnd + 1) &&
         !(battle(w.verb) && Math.abs(z - p.z) < 12)
       if (!person.base.visible) continue
       person.base.position.set(x, terrain(map, x, z), -z)
@@ -183,7 +183,7 @@ export function life(scene, w, materials, blob, simple) {
       w.verb !== 'trail' &&
       w.verb !== 'deer' &&
       z > p.z + 7 &&
-      !map.rivers.some((a) => z > a.start && z < a.end)
+      !map.rivers.some((a) => z > a.waterStart - 1 && z < a.waterEnd + 1)
     if (animal.base.visible) {
       animal.base.position.set(x, terrain(map, x, z), -z)
       animal.pose(Math.cos(t * 0.275) > 0 ? 1.54 : -1.54, t * 3, 0.38)

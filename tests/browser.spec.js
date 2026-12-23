@@ -395,6 +395,27 @@ test('trailer labels, fallback replay, sail boost button, pause keyboard nav, an
   await expect(page.locator('.subtitle-track div')).toHaveText(films[0].lines[0])
   await page.click('.skip')
 
+  // Pause menu ignores held W repeats and accidental W taps so Space resumes instead of restarting.
+  await page.keyboard.down('w')
+  await page.evaluate(() => {
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'w', code: 'KeyW', repeat: true, bubbles: true }))
+  })
+  await page.keyboard.press('Escape')
+  await expect(page.locator('#paused')).toBeVisible()
+  await page.evaluate(() => {
+    for (let i = 0; i < 3; i++)
+      window.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'w', code: 'KeyW', repeat: true, bubbles: true }),
+      )
+  })
+  await page.keyboard.up('w')
+  await page.keyboard.press('w')
+  await expect.poll(() => page.evaluate(() => document.activeElement?.dataset?.do)).toBe('resume')
+  await page.keyboard.press('Space')
+  await expect(page.locator('#paused')).toBeHidden()
+  await expect(page.locator('#field')).toBeVisible()
+  await expect(page.locator('.film-name')).toHaveCount(0)
+
   // Pause menu supports ArrowDown focus navigation and ignores Q outside Game Vibes
   await page.keyboard.press('Escape')
   await expect(page.locator('#paused')).toBeVisible()
@@ -433,6 +454,69 @@ test('trailer labels, fallback replay, sail boost button, pause keyboard nav, an
   await expect(page.locator('[data-control=dodge] b')).toHaveText('Boost')
   await expect(page.locator('[data-control=use]')).toBeHidden()
   await expect(page.locator('[data-control=cast]')).toBeHidden()
+
+  // Autoplay mute fallback updates #sound for the session without persisting muted across reloads.
+  await page.addInitScript(() => {
+    const origPlay = HTMLMediaElement.prototype.play
+    HTMLMediaElement.prototype.play = function () {
+      if (!this.muted) return Promise.reject(new DOMException('blocked', 'NotAllowedError'))
+      return origPlay.call(this)
+    }
+  })
+  await page.evaluate(() => localStorage.removeItem('omarchy-game:itihaas:muted'))
+  await page.reload()
+  await page.click('[data-do=trailer]')
+  await expect(page.locator('#sound')).toHaveAttribute('aria-label', 'Enable sound')
+  expect(await page.evaluate(() => localStorage.getItem('omarchy-game:itihaas:muted'))).toBeNull()
+  await page.reload()
+  await expect(page.locator('#sound')).toHaveAttribute('aria-label', 'Mute sound')
+})
+
+test('holding Enter at the end of a chapter does not skip the results screen', async ({ page }) => {
+  await rewind(page, true)
+  const s = stories[0]
+  const frames = record(s)
+  await page.evaluate(
+    ({ frames, id, grade }) => {
+      document.querySelector('#select').click()
+      document.querySelector('[data-grade="' + grade + '"]').click()
+      document.querySelector('[data-id="' + id + '"]').click()
+      document.querySelector('.skip').click()
+      window.advance()
+      for (const buttons of frames) window.advance(buttons)
+    },
+    { frames, id: s.id, grade: s.grade },
+  )
+  await expect(page.locator('#over')).toBeVisible()
+  await expect.poll(() => page.evaluate(() => document.activeElement?.id)).toBe('advance')
+  // Trusted repeated Enter keydowns (as when holding Enter across chapter end) must not click #advance.
+  const cdp = await page.context().newCDPSession(page)
+  for (let i = 0; i < 4; i++) {
+    await cdp.send('Input.dispatchKeyEvent', {
+      type: 'keyDown',
+      key: 'Enter',
+      code: 'Enter',
+      text: '\r',
+      unmodifiedText: '\r',
+      windowsVirtualKeyCode: 13,
+      nativeVirtualKeyCode: 13,
+      autoRepeat: true,
+    })
+  }
+  await cdp.send('Input.dispatchKeyEvent', {
+    type: 'keyUp',
+    key: 'Enter',
+    code: 'Enter',
+    windowsVirtualKeyCode: 13,
+    nativeVirtualKeyCode: 13,
+  })
+  await cdp.detach()
+  await page.evaluate(() => window.advance())
+  await expect(page.locator('#over')).toBeVisible()
+  await expect(page.locator('#over-title')).toHaveText(quests[0].name)
+  // A fresh (non-repeat) Enter press advances to the next chapter.
+  await page.keyboard.press('Enter')
+  await expect(page.locator('#over')).toBeHidden()
 })
 
 // Run the accelerated renders last so they do not compete with real-time input tests.

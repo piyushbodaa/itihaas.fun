@@ -1,7 +1,7 @@
 import { stories } from '../src/stories.js'
 import { quests } from '../src/quests.js'
 import { missions } from '../src/world/missions.js'
-import { Expedition, resumeMission } from '../src/world/expedition.js'
+import { Expedition, resumeMission, terrain } from '../src/world/expedition.js'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { pilot } from './player.js'
@@ -120,7 +120,7 @@ test('spinning compasses stay out of rivers and remain reachable during combat',
       const rel = act.relic
       assert.ok(rel, `${s.id} act ${i + 1}`)
       assert.equal(
-        map.rivers.some((r) => rel.z >= r.start - 3 && rel.z <= r.end + 1),
+        map.rivers.some((r) => rel.z >= r.waterStart && rel.z <= r.waterEnd),
         false,
         `${s.id} act ${i + 1} relic in river`,
       )
@@ -203,4 +203,34 @@ test('prompts, scholar recall, flow cooldown, sail cast block, and leap bump beh
   leap.travel(0.01)
   assert.equal(leap.dash, 0)
   assert.equal(leap.p.vz, 0)
+})
+
+test('river boundaries keep adjacent characters dry and boats afloat', () => {
+  for (const s of stories) {
+    const map = layout(s.art)
+    for (const r of map.rivers) {
+      // Boat starts completely afloat (stern -2.5m, bow +2.5m inside [waterStart, waterEnd]).
+      const sail = new Expedition(s, { ...fresh(), leg: r.index })
+      assert.ok(sail.p.z - 2.5 >= r.waterStart, `${s.id} boat stern outside water`)
+      assert.ok(sail.p.z + 2.5 <= r.waterEnd, `${s.id} boat bow outside water`)
+
+      // Previous leg target/NPC stands on dry land above the water surface.
+      const prev = map.steps[r.index - 1]
+      if (prev) {
+        assert.ok(prev.point.z < r.waterStart, `${s.id} prev point in river`)
+        assert.ok(
+          terrain(map, prev.point.x, prev.point.z) > r.y + 0.048,
+          `${s.id} prev point below water surface`,
+        )
+        for (const pt of prev.points || []) assert.ok(pt.z < r.waterStart, `${s.id} prev target in river`)
+      }
+
+      // Next leg starts on dry shore past the river end.
+      const next = map.steps[r.index + 1]
+      if (next) {
+        const after = new Expedition(s, { ...fresh(), leg: next.index })
+        assert.ok(after.p.z > r.waterEnd, `${s.id} post-sail start in river`)
+      }
+    }
+  }
 })

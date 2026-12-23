@@ -323,7 +323,7 @@ function patch(scene, materials, map, from, to, r, scenery, region) {
         [d, cd] = vertex(j, i + 1)
       ground.quad(a, b, c, d, ca, cb, cc, cd)
     }
-    const water = map.rivers.find((a) => i >= a.start - 3 && i < a.end + 1)
+    const water = map.rivers.find((a) => i >= a.waterStart && i < a.waterEnd)
     if (water) {
       for (let side of [-1, 1]) {
         build.rock(center(id, i) + side * 10.4, water.y + 0.04, -i, 1.21, 0.67, 1.4, '#826349', r, 5)
@@ -462,7 +462,7 @@ export function landscape(scene, materials, map) {
   add(map.length, map.length + 36, map.acts[2])
   for (const leg of map.rivers) {
     const s = new Sculpt()
-    for (let i = leg.start - 4; i < leg.end + 2; i++) {
+    for (let i = leg.waterStart; i < leg.waterEnd; i++) {
       const x = center(map.id, i),
         u = center(map.id, i + 1),
         y = leg.y + 0.048

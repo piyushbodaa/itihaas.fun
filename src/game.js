@@ -27,7 +27,7 @@ const PALETTE = themed({
   orange: '#eb927b',
 })
 const formatScore = (value) => Math.floor(value).toLocaleString()
-const KEY_REPEAT = true
+const KEY_REPEAT = false
 
 // omarchy-games-vibes-launch opens the game as index.html#palette=<the current theme as JSON>, and
 // `omarchy agent look page --theme` does the same for another theme. #seed=1 replays the same round.
@@ -113,7 +113,12 @@ const _held = new Map(),
 let _inStep = false
 const wasPressed = (action) => ACTIONS[action].some((key) => (_inStep ? _stepPressed : _pressed).has(key))
 addEventListener('keydown', (event) => {
-  if (event.altKey || event.ctrlKey || event.metaKey || $('popup').open) return
+  if (event.altKey || event.ctrlKey || event.metaKey) return
+  if (event.repeat && (event.code === 'Space' || event.key === 'Enter')) {
+    event.preventDefault()
+    return
+  }
+  if ($('popup').open) return
   if (
     ['Space', 'Enter'].includes(event.code) &&
     event.target.closest('button,a') &&
@@ -213,7 +218,6 @@ function clearScene() {
 function syncAutoplayMute() {
   if (!_muted) {
     _muted = true
-    saved.set('muted', _muted)
     refreshSound()
   }
 }
@@ -618,7 +622,11 @@ function screenInput(key) {
     else actions.next()
     return true
   }
-  if (['ArrowDown', 'ArrowUp', 'ArrowRight', 'ArrowLeft', 'w', 'a', 's', 'd'].includes(key)) {
+  const nav =
+    state === 'paused'
+      ? ['ArrowDown', 'ArrowUp', 'ArrowRight', 'ArrowLeft']
+      : ['ArrowDown', 'ArrowUp', 'ArrowRight', 'ArrowLeft', 'w', 'a', 's', 'd']
+  if (nav.includes(key)) {
     const buttons = [...document.querySelectorAll('.screen.show button')].filter((b) => !b.hidden)
     const prev = buttons.indexOf(document.activeElement)
     const delta = ['ArrowUp', 'ArrowLeft', 'w', 'a'].includes(key) ? -1 : 1
@@ -630,6 +638,8 @@ function screenInput(key) {
 
 function show(next) {
   state = next
+  _pressed.clear()
+  _stepPressed.clear()
   const playing = next === 'playing'
   $('game').hidden = !playing && next !== 'paused'
   $('game').inert = !playing
