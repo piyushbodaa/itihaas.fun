@@ -234,3 +234,48 @@ test('river boundaries keep adjacent characters dry and boats afloat', () => {
     }
   }
 })
+
+test('mashing the action button cannot dismiss dialogue before it can be read', () => {
+  const w = new Expedition(stories[0], fresh())
+  w.dialogue()
+  for (let i = 0; i < 60; i++) w.update(1 / 120, { use: true })
+  assert.equal(w.pause?.type, 'voice')
+  for (let i = 0; i < 20; i++) w.update(1 / 120, { use: true })
+  assert.equal(w.pause, null)
+})
+
+test('standing still and holding Strike loses a fight, while dodging the rings wins it', () => {
+  for (const s of stories)
+    layout(s.art).steps.forEach((step, leg) => {
+      if (step.verb !== 'fight') return
+      const play = (dodges) => {
+        const run = { ...fresh(), leg }
+        resumeMission(s, run)
+        const w = new Expedition(s, run)
+        for (let i = 0; i < 120 * 40 && !w.clearing && !w.pause; i++) {
+          const ring = w.enemies.some((e) => e.hp > 0 && e.charge > 0 && e.charge < 0.12)
+          w.update(1 / 120, { hold: true, use: i === 0, dodge: dodges && ring })
+        }
+        return w
+      }
+      const still = play(false)
+      assert.equal(still.pause?.type, 'fail', s.id)
+      assert.equal(still.run.fails, 1)
+      assert.ok(play(true).clearing, s.id)
+    })
+})
+
+test('the keeper specialty survives one more blow than other roles', () => {
+  const blows = (talent) => {
+    const s = stories.find((s) => missions[s.art - 1].talent === talent)
+    const w = new Expedition(s, fresh())
+    let n = 0
+    for (; !w.pause; n++) {
+      w.inv = 0
+      w.hurt(3)
+    }
+    return n
+  }
+  assert.equal(blows('scout'), 4)
+  assert.equal(blows('keeper'), 5)
+})

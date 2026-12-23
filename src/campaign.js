@@ -7,7 +7,7 @@ export const isFinale = (s) => !s.optional && s.grade !== nextChapter(s)?.grade
 export const stamp = (s) => Math.max(1, 3 - s.misses)
 
 export function fresh() {
-  return { found: 0, leg: 0, misses: 0, relics: 0, rejected: 0, watched: false }
+  return { found: 0, leg: 0, misses: 0, relics: 0, rejected: 0, fails: 0, watched: false }
 }
 
 export function valid(s, r) {
@@ -32,10 +32,20 @@ export function loadGame(data) {
   }
   return game
 }
+// Take progress from the stored save, except the run of the chapter being played in this tab.
+export function mergeSaves(game, stored, own) {
+  const mine = game.runs[own]
+  game.runs = { ...stored.runs }
+  delete game.runs[own]
+  if (mine) game.runs[own] = mine
+  for (const [id, n] of Object.entries(stored.stars)) game.stars[id] = Math.max(game.stars[id] || 0, n)
+  return game
+}
 export function closeStory(game, s) {
   const run = game.runs[s.id]
   if (!run || run.found !== 3) return
   game.stars[s.id] = Math.max(game.stars[s.id] || 0, stamp(run))
   delete game.runs[s.id]
-  game.current = nextChapter(s)?.id || main.find((c) => !game.stars[c.id])?.id || null
+  const open = (c) => !game.stars[c.id]
+  game.current = main.find((c) => c.art > s.art && open(c))?.id || main.find(open)?.id || null
 }

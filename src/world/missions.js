@@ -136,11 +136,11 @@ temple|A Chola village|The temple is also an archive. A record of committees can
 )
 mission(
   'Temple lamp keeper',
-  'maker',
+  'voyager',
   `
 port|The western coast|Mahmud of Ghazni raided Somnath on the western coast. Carry this account separately from the lamp maker’s story of the Kaveri delta.|take~Collect the coastal account|sail~Navigate the western shore|give~Leave the account in the port archive
 temple|Thanjavur|Rajaraja I built the great temple at Thanjavur. Gifts supported people whose work kept a temple running long after its construction.|talk~Meet a Chola lamp maker|race~Bring fresh oil to the temple|light~Light the courtyard before dusk
-steppe|Two reports from Tarain|Prithviraj defeated Muhammad Ghori in 1191. In 1192 the outcome was reversed. A scribe has stacked both dispatches together.|ride~Retrieve the two dispatches|boss~Stop the ink guardian merging the records
+steppe|Two reports from Tarain|Prithviraj defeated Muhammad Ghuri in 1191. In 1192 the outcome was reversed. A scribe has stacked both dispatches together.|ride~Retrieve the two dispatches|boss~Stop the ink guardian merging the records
 `,
 )
 mission(
@@ -192,7 +192,7 @@ city|Quit India · 1942|Another generation is demanding immediate British withdr
 )
 mission(
   'Waterworks surveyor',
-  'maker',
+  'scout',
   `
 brick|Dholavira|In this dry region a rare flow of water was precious. Channels led runoff into great reservoirs. The steps have a practical purpose.|scan~Survey the ancient channel bed|flow~Turn seasonal water toward storage|choose~Where can water wait for the dry months?~Reservoir~Street drain~Drains take waste away. A basin can hold a supply.
 temple|Sanchi|A gateway carved with stories admits visitors to a path around the stupa. The way people move is part of the design.|talk~Join the visitors at the gateway|escort~Lead visitors along the stupa path|light~Mark the route past the carvings
@@ -250,7 +250,7 @@ cloister|The travellers’ rest|Monks travelled along some of these same routes.
 // Class 10
 mission(
   'Revolutionary printer',
-  'maker',
+  'keeper',
   `
 west|Paris · 1789|The French Revolution placed sovereignty with the nation. Carry the new civic symbols to a public gathering.|take~Recover the tricolour from the workshop|race~Reach the square before the gathering|choose~Who is the new source of sovereignty?~The nation~An absolute monarch~The Revolution challenged the king’s claim to all power.
 hall|Frankfurt · 1848|Elected representatives gathered at St Paul’s Church. They offered a constitutional crown to the Prussian king. He refused it.|escort~Escort delegates to the assembly|signal~Send word of the failed offer|guard~Protect the constitutional proposal
@@ -351,7 +351,7 @@ forest|Australia|British claims treated land as belonging to nobody. Aboriginal 
 )
 mission(
   'Railway correspondent',
-  'rider',
+  'keeper',
   `
 city|Japan · 1868|The Meiji Restoration changed government in Japan. New transport and industry became tools of a stronger central state.|race~Reach the new railway station|choose~Which change belongs in this Japanese report?~Meiji Restoration~Chinese republic~Keep the country and the date with each report.|give~File the station report
 town|China · 1911|Sun Yat-sen argued for a republic. The overthrow of the Qing brought a different political project from Japan’s restoration of imperial authority.|talk~Collect an editor’s account of the revolution|sneak~Carry the interview past the ink watch|light~Light the newspaper stalls
@@ -389,7 +389,7 @@ forest|The forest archer|Ekalavya practised after Drona refused to teach him. Re
 )
 mission(
   'Stupa conservator',
-  'maker',
+  'keeper',
   `
 temple|Sanchi’s gateway|The Begums of Bhopal supported preservation at Sanchi. Keeping the gateway in place lets visitors see the reliefs beside the path they framed.|scan~Survey the carved gateways|choose~How can a distant museum study the gateway in context?~Send a documented replica~Remove the gateway~A copy can travel while the original keeps its relationship to the stupa.|give~Deliver the conservation plan
 cloister|The sangha|Monks and nuns lived in the sangha. Lay people could support the community. Inscriptions preserve the names of some donors.|talk~Meet a reader of donation records|escort~Lead visitors toward the monastery|light~Illuminate the donors’ inscriptions

@@ -10,10 +10,17 @@ export const talents = {
   scout: 'Longer rolls and wider search range',
   maker: 'Double impact against debris and stronger compass strikes',
   voyager: 'Swift boats and extra time on routes',
-  keeper: 'Stronger wards and two extra health points',
+  keeper: 'Stronger wards and three extra health points',
   rider: 'Faster gallop and shorter dodge recovery',
   scholar: 'Faster compass recall and wider search range',
 }
+// Shades punish a player who stands still and holds Strike. Dodge the ring, then attack.
+const SHADE = { hp: 9, rest: 0.8, hit: 3, guarded: 0.25 }
+// A ward already punishes standing still, so its two waves are gentler.
+const WARD_SHADE = { hp: 7, rest: 1.13, hit: 2, guarded: 1 }
+// rest: seconds between an attack and the next warning ring.
+// guarded: share of a staff blow that lands while the ring is up. Slams and the compass ignore it.
+const HURT_STUN = 0.4
 const lengths = {
   recover: 39,
   deer: 8,
@@ -157,7 +164,9 @@ export function resumeMission(chapter, run) {
     run.speech = false
     run.misses = 0
     run.rejected = 0
+    run.fails = 0
   }
+  run.fails = Math.max(0, run.fails | 0)
   run.found = layout(chapter.art).steps[run.leg].act
   run.legacy = clamp(run.legacy | 0, 0, 3)
   run.relics = (run.relics | 0) & 7
@@ -165,7 +174,7 @@ export function resumeMission(chapter, run) {
 }
 
 const combatTips = {
-  fight: 'Approach the ink shades. Chain three strikes or throw your compass.',
+  fight: 'Dodge the red rings, then strike. Slams and the compass ignore a shade’s guard.',
   guard: 'Intercept the shades before they reach the blue ward.',
   boss: 'Dodge the red rings. Strike between attacks to break the guardian’s armour.',
 }
@@ -192,18 +201,23 @@ export class Expedition {
     this.map = layout(chapter.art)
     this.mission = missions[chapter.art - 1]
     this.trait = this.mission.talent
-    this.maxHp = this.trait === 'keeper' ? 12 : 10
+    this.maxHp = this.trait === 'keeper' ? 13 : 10
     this.recallMax = this.trait === 'scholar' ? 0.95 : 1.65
     this.range = ['scholar', 'scout'].includes(this.trait) ? 8 : 6
     this.events = events
     this.run = run
     this.time = 0
     this.pause = null
+    this.shown = null // the dialogue on screen, and for how long
+    this.shownFor = 0
     this.motion = 0
     this.elapsed = 0
     this.p = { x: 0, z: 0, y: 0, vx: 0, vz: 0, vy: 0, facing: 0, hp: this.maxHp }
     this.load(true)
     if (run.speech && this.leg.index > 0 && this.map.steps[this.leg.index - 1].first) this.dialogue()
+  }
+  get shade() {
+    return this.verb === 'guard' ? WARD_SHADE : SHADE
   }
   get act() {
     return this.map.acts[this.leg.act]
@@ -291,7 +305,7 @@ export class Expedition {
       this.timer =
       this.wave =
         0
-    const rejectedMask = ['recover', 'choose'].includes(leg.verb) ? (this.run.rejected | 0) : 0
+    const rejectedMask = ['recover', 'choose'].includes(leg.verb) ? this.run.rejected | 0 : 0
     this.points =
       leg.points?.map((t, i) => ({
         ...t,
@@ -336,7 +350,7 @@ export class Expedition {
     const boss = this.verb === 'boss'
     const n = boss ? 1 : this.verb === 'guard' || this.chapter.grade < 8 ? 2 : 3
     for (let i = 0; i < n; i++) {
-      const hp = boss ? 34 + this.chapter.grade : 7 + Math.floor((this.chapter.grade - 6) / 2)
+      const hp = boss ? 34 + this.chapter.grade : this.shade.hp + Math.floor((this.chapter.grade - 6) / 2)
       this.enemies.push({
         x: this.leg.point.x + (i - (n - 1) / 2) * 4,
         z: this.leg.start + 10 + 3 * i,
@@ -374,7 +388,9 @@ export class Expedition {
   fail(text) {
     if (this.pause) return
     this.pause = { type: 'fail', title: 'Back to the checkpoint', body: text }
+    this.run.fails = (this.run.fails | 0) + 1
     this.events('fail')
+    this.events('save')
   }
   proceed() {
     if (!this.pause) return
@@ -415,7 +431,8 @@ export class Expedition {
     if (this.inv > 0 || this.clearing || this.pause) return
     const p = this.p
     this.inv = 1.05
-    this.stun = 0.22
+    this.stun = HURT_STUN
+    this.auto = 0 // a blow breaks the strike chain
     p.hp -= amount
     this.events('hurt', p)
     if (source) {
@@ -472,7 +489,11 @@ export class Expedition {
       }
       for (const foe of this.enemies) {
         if (distance(p, foe) < (this.combo === 3 ? 4.2 : 3.15))
-          this.hit(foe, heavy ? 5 : this.combo === 3 ? 4 : 2)
+          this.hit(
+            foe,
+            (heavy ? 5 : this.combo === 3 ? 4 : 2) *
+              (foe.charge > 0 && !foe.boss && !heavy ? this.shade.guarded : 1),
+          )
       }
     }
   }
@@ -571,7 +592,7 @@ export class Expedition {
         const idx = this.points.indexOf(t)
         if (!t.rejected) this.run.misses++
         t.rejected = true
-        if (idx >= 0) this.run.rejected = (this.run.rejected | 0) | (1 << idx)
+        if (idx >= 0) this.run.rejected = this.run.rejected | 0 | (1 << idx)
         this.events('save')
         this.pause = {
           type: 'hint',
@@ -592,7 +613,7 @@ export class Expedition {
     if (v === 'choose' && !t.correct) {
       const idx = this.points.indexOf(t)
       t.rejected = true
-      if (idx >= 0) this.run.rejected = (this.run.rejected | 0) | (1 << idx)
+      if (idx >= 0) this.run.rejected = this.run.rejected | 0 | (1 << idx)
       this.run.misses++
       this.pause = { type: 'hint', title: 'Follow the evidence', body: this.leg.hint }
       this.events('save')
@@ -641,7 +662,7 @@ export class Expedition {
               this.slow = 0.3
               this.events('gong', p)
               e.stun = 0.86
-            } else if (p.y < 0.87 || e.boss) this.hurt(e.boss ? 3 : 2, e)
+            } else if (p.y < 0.87 || e.boss) this.hurt(e.boss ? 3 : this.shade.hit, e)
           }
           if (this.verb === 'guard' && distance(impact, this.ward) < e.radius) {
             this.ward.hp--
@@ -650,7 +671,7 @@ export class Expedition {
                 'The ink reached the ward. Stay close to the blue circle and use your spinning strike on the group.',
               )
           }
-          e.wait = e.phase ? 0.54 : 1.13
+          e.wait = e.phase ? 0.54 : e.boss ? 1.13 : this.shade.rest
           if (e.phase && !e.double) {
             e.double = true
             e.wait = 0.15
@@ -787,7 +808,13 @@ export class Expedition {
   update(dt, input = {}) {
     if (this.finished) return
     if (this.pause) {
-      if (input.use || input.jump) this.proceed()
+      // A press meant for the last action must not dismiss text nobody has read.
+      if (this.shown !== this.pause) {
+        this.shown = this.pause
+        this.shownFor = 0
+      }
+      this.shownFor += dt
+      if ((input.use || input.jump) && this.shownFor > 0.6) this.proceed()
       return
     }
     if (this.hitstop > 0) {

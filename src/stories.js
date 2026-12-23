@@ -153,7 +153,7 @@ chapter(
   `
 Somnath|Identify the temple on the Gujarat coast raided by Mahmud of Ghazni.|From the northwest Mahmud led repeated raids, seizing wealth and damaging temples. One raid reached the coast of Gujarat. The scholar al-Biruni studied Sanskrit and wrote about Indian life during this turbulent period.|A temple raided on the western coast
 Thanjavur|Which Chola capital holds Rajaraja’s great Brihadishvara temple?|Turn towards the Kaveri delta. Rajaraja I built a monumental temple, and Rajendra I sent expeditions north and overseas. Inscriptions list gifts and workers, showing how worship, craft and the resources of a kingdom came together.|A monumental temple in the Kaveri delta
-Tarain|Find the battlefield where the outcome reversed in 1192.|In 1191 Prithviraja defeated Muhammad Ghuri. A year later the armies met again and Ghuri won. The second battle opened a path towards new centres of rule in the north. Regional powers and cultural exchange continued elsewhere.|Two battles a year apart
+Tarain|Find the battlefield where the outcome reversed in 1192.|In 1191 Prithviraj defeated Muhammad Ghuri. A year later the armies met again and Ghuri won. The second battle opened a path towards new centres of rule in the north. Regional powers and cultural exchange continued elsewhere.|Two battles a year apart
 `,
 )
 chapter(

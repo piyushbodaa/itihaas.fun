@@ -22,13 +22,7 @@ export function playFilm(field, chapter, quest, muted, done, preview = false, on
   const slides = preview
     ? ['/preview/scout.jpg', '/preview/courier.jpg', '/preview/fight.jpg']
     : id === 1
-      ? [
-          '/stills/prologue-0.webp',
-          '/stills/prologue-2.webp',
-          '/stills/prologue-3.webp',
-          wide,
-          wide,
-        ]
+      ? ['/stills/prologue-0.webp', '/stills/prologue-2.webp', '/stills/prologue-3.webp', wide, wide]
       : [wide, '/stills/' + id + '.webp', wide]
   field.className = preview ? 'cinema preview' : 'cinema'
   const replayLabel = preview ? 'Replay trailer' : 'Replay story'
@@ -40,6 +34,7 @@ export function playFilm(field, chapter, quest, muted, done, preview = false, on
     <div class="transport">
       <button class="circle toggle-film"></button>
       <button class="circle again" title="${replayLabel}" aria-label="${replayLabel}">${icon('restart')}</button>
+      <button class="quiet play-film" hidden>${icon('play')} Play film</button>
       <progress aria-label="${progressLabel}" max="${duration}" value="0"></progress>
       <button class="quiet skip">${preview ? 'Back to menu' : 'Skip story'} ${icon('next')}</button>
     </div>`
@@ -48,8 +43,10 @@ export function playFilm(field, chapter, quest, muted, done, preview = false, on
     play = get('.toggle-film'),
     again = get('.again'),
     skip = get('.skip'),
+    resume = get('.play-film'),
     captions = get('.subtitle-track div')
-  const progress = get('progress')
+  const progress = get('progress'),
+    shot = get('.shot')
   if (preview) {
     get('.film-name').hidden = true
     get('.subtitle-track span').textContent = 'Itihaas · Gameplay'
@@ -61,6 +58,7 @@ export function playFilm(field, chapter, quest, muted, done, preview = false, on
     paused = false,
     slide = -1,
     manual = false,
+    stalled = false,
     timer,
     wait
   function caption(i) {
@@ -79,28 +77,64 @@ export function playFilm(field, chapter, quest, muted, done, preview = false, on
   function still(i) {
     caption(i)
     video.poster = slides[i]
+    if (stalled) shot.style.background = `url(${slides[i]}) ${video.style.objectPosition || 'center'} / cover`
     progress.value = cuts[i]
     again.hidden = i === 0
     play.innerHTML =
       (i === lines.length - 1 ? (preview ? 'Main menu' : 'Start playing') : 'Continue') + ' ' + icon('next')
   }
-  function fallback() {
-    if (manual || !active) return
+  // A stalled film keeps loading behind the storyboard. A broken one is dropped.
+  function fallback(stall = false) {
+    if (!active) return
+    if (manual) {
+      if (stall || !stalled) return
+      stalled = false
+      resume.hidden = true
+      drop()
+      return
+    }
     manual = true
+    stalled = stall
+    clearTimeout(wait)
     video.pause()
-    video.removeAttribute('src')
-    video.load()
+    if (stall)
+      video.style.opacity = 0 // still clickable
+    else drop()
     play.className = 'toggle-film text-play'
     play.removeAttribute('aria-label')
     play.removeAttribute('title')
     field.classList.remove('preview')
     field.classList.add('fallback')
     still(Math.max(0, slide))
+    if (video.readyState >= 3) ready()
+  }
+  function drop() {
+    video.style.opacity = ''
+    shot.style.background = ''
+    video.removeAttribute('src')
+    video.load()
+  }
+  function ready() {
+    if (active && manual && stalled) resume.hidden = false
+  }
+  function playFilmAgain() {
+    manual = stalled = paused = false
+    slide = -1
+    resume.hidden = true
+    again.hidden = false
+    video.style.opacity = ''
+    shot.style.background = ''
+    play.className = 'circle toggle-film'
+    field.classList.remove('fallback')
+    field.classList.toggle('preview', preview)
+    cancelAnimationFrame(timer)
+    update()
+    sync()
   }
   function timeout() {
     clearTimeout(wait)
     wait = setTimeout(() => {
-      if (!suspended && !paused) fallback()
+      if (!suspended && !paused) fallback(true)
     }, 5000)
   }
   function sync() {
@@ -159,7 +193,9 @@ export function playFilm(field, chapter, quest, muted, done, preview = false, on
   video.onclick = toggle
   video.muted = muted
   video.onended = end
-  video.onerror = fallback
+  video.onerror = () => fallback()
+  video.oncanplay = ready
+  resume.onclick = playFilmAgain
   video.onplaying = () => clearTimeout(wait)
   video.onwaiting = timeout
   video.src = preview ? '/trailer.mp4' : '/film/' + id + '.mp4'
@@ -180,7 +216,7 @@ export function playFilm(field, chapter, quest, muted, done, preview = false, on
       active = false
       clearTimeout(wait)
       cancelAnimationFrame(timer)
-      video.onerror = video.onended = video.onwaiting = video.onplaying = null
+      video.onerror = video.oncanplay = video.onended = video.onwaiting = video.onplaying = null
       video.pause()
       video.removeAttribute('src')
       video.load()

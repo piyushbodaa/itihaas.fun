@@ -103,6 +103,23 @@ h2 {
 [hidden] {
   display: none !important;
 }
+.no-script {
+  position: fixed;
+  inset: 0 0 auto;
+  z-index: 9;
+  padding: 14px;
+  text-align: center;
+  background: var(--deep);
+}
+#field.loading {
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  font: 20px/1.4 var(--serif);
+}
+#field.loading .plate {
+  margin: 18px auto;
+}
 #backdrop,
 .screen,
 #game,
@@ -1174,10 +1191,21 @@ body:not([data-view='title']) #backdrop[style]::after {
     gap: 10px;
   }
   .transport .skip,
+  .transport .play-film,
   .text-play {
     font-size: 16px;
     padding: 0 2px;
     gap: 5px;
+  }
+  /* The storyboard can show four buttons, so its progress bar takes a line of its own. */
+  .fallback .transport {
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 4px 6px;
+  }
+  .fallback .transport progress {
+    order: -1;
+    flex: 0 0 100%;
   }
 }
 @media (max-height: 615px) and (orientation: landscape) {

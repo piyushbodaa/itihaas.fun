@@ -8,12 +8,27 @@
       name="description"
       content="Travel through NCERT history for Classes 6–12 with Mira. Restore the missing pages of her grandmother’s journal on a third-person adventure."
     />
+    <link rel="canonical" href="https://itihaas.fun/" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Itihaas" />
+    <meta property="og:url" content="https://itihaas.fun/" />
+    <meta property="og:title" content="Itihaas · A Journey Through Time" />
+    <meta
+      property="og:description"
+      content="A free third-person adventure through NCERT history for Classes 6–12."
+    />
+    <meta property="og:image" content="https://itihaas.fun/preview/courier.jpg" />
+    <meta property="og:image:width" content="1440" />
+    <meta property="og:image:height" content="864" />
+    <meta property="og:image:alt" content="A courier rides past flags on the northern dispatch route" />
+    <meta name="twitter:card" content="summary_large_image" />
     <meta name="theme-color" content="#03292d" />
     <link rel="icon" href="/icon.svg" type="image/svg+xml" />
     <link rel="preload" as="image" href="/journey.webp" fetchpriority="high" />
     <link rel="stylesheet" href="/src/game.css" />
   </head>
   <body>
+    <noscript><p class="no-script">Itihaas needs JavaScript. Please turn it on and reload.</p></noscript>
     <div id="backdrop"></div>
     <main>
       <div id="title" class="screen show">
@@ -58,10 +73,10 @@
         <div class="panel small">
           <div data-seal></div>
           <h2 id="pause-title">Journey paused</h2>
-          <p id="pause-detail"></p>
+          <p id="pause-detail" role="status"></p>
           <button class="plate gold" data-do="resume">Resume</button>
           <button id="replay-story" class="plate" data-do="replay-film">Replay story</button>
-          <button class="plate" data-do="restart">Restart chapter</button>
+          <button id="restart" class="plate" data-do="restart">Restart chapter</button>
           <button class="quiet" data-do="home">Main menu</button>
           <p class="leave fine" hidden>Press Q to go back to Game Vibes</p>
         </div>
@@ -108,8 +123,8 @@
               saves automatically.
             </p>
             <p class="keys">
-              Esc pauses. M toggles sound. The ink creatures and time travel are imaginary. The journal links
-              to the history.
+              Esc pauses. J opens the journal. M toggles sound. The ink creatures and time travel are
+              imaginary. The journal links to the history.
             </p>
           </div>
           <button class="plate gold" data-do="close-help">Got it</button>
@@ -121,7 +136,7 @@
           id="journal"
           data-do="journal"
           aria-label="Open journal"
-          title="Journal and hints"
+          title="Journal and hints (J)"
           hidden
         >
           <span data-icon="book"></span><span id="score">0</span>/3

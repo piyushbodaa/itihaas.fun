@@ -504,6 +504,7 @@
     right: 15px;
     gap: 14px 19px;
     grid-template-columns: repeat(2, 58px);
+    grid-template-rows: repeat(2, minmax(72px, auto));
     display: grid;
     bottom: max(50px, 7.8vh);
   }
@@ -616,6 +617,7 @@
     right: 18px;
     bottom: 14px;
     grid-template-columns: repeat(2, 52px);
+    grid-template-rows: repeat(2, minmax(57px, auto));
     display: grid;
     gap: 7px;
   }
@@ -642,9 +644,9 @@
     width: auto;
   }
   .world .fork {
-    left: 14%;
-    right: 14%;
-    gap: 21%;
+    left: 134px;
+    right: 141px;
+    gap: 8%;
     top: auto;
     bottom: 21%;
   }
@@ -733,5 +735,37 @@
     top: 54px;
     right: 15px;
     width: 72px;
+  }
+}
+
+/* In the two-column pads every action keeps its own place. */
+[data-control='jump'] {
+  grid-area: 1 / 1;
+}
+[data-control='dodge'] {
+  grid-area: 1 / 2;
+}
+[data-control='cast'] {
+  grid-area: 2 / 1;
+}
+[data-control='use'] {
+  grid-area: 2 / 2;
+}
+/* Tablets: lift the answer cards above the stick and the health bar. */
+@media (min-aspect-ratio: 1001/1000) and (min-width: 701px) and (min-height: 581px) {
+  .world.touch .fork {
+    bottom: calc(6.2vh + clamp(98px, 14vw, 137px) + 96px);
+  }
+}
+/* On a narrow screen the full briefing would hide distant enemies. The journal keeps the hint. */
+@media (max-aspect-ratio: 1/1), (max-width: 700px) and (min-height: 581px) {
+  .world.brisk .objective p {
+    display: none;
+  }
+  .world:is([data-verb='fight'], [data-verb='boss']) .objective h3 {
+    font-size: 15px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 }

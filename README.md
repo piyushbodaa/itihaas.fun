@@ -30,7 +30,7 @@ Mira opens her grandmother’s journal and finds every page blank. In a rock she
 | Jump, then strike for a slam | Space, then E | Jump, then Strike |
 | Dodge, or boost on a horse or boat | Shift | Dodge or Boost |
 | Throw the returning compass | F or right-click | Cast |
-| Pause, mute, help | Esc, M, ? | Pause, speaker, journal |
+| Pause, mute, help, journal | Esc, M, ?, J | Pause, speaker, journal |
 
 Follow the gold marker and the route map. Watch for red attack rings. The compass can stagger enemies, blind a watcher, uncover traces and strike distant gongs. Your role has one of six specialties. Open the journal to see yours, check the evidence and read the official chapter.
 
