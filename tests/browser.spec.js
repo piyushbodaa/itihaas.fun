@@ -1,7 +1,10 @@
 import { test, expect } from '@playwright/test'
-import { main, isFinale } from '../src/campaign.js'
 import { stories } from '../src/stories.js'
+import { films } from '../src/films.js'
+import { quests } from '../src/quests.js'
 import { reading } from '../src/sources.js'
+
+import { record } from './player.js'
 
 const saveKey = 'omarchy-game:itihaas:journey'
 const data = (page) => page.evaluate((key) => JSON.parse(localStorage.getItem(key)), saveKey)
@@ -9,7 +12,10 @@ const errors = new WeakMap()
 test.beforeEach(async ({ page }) => {
   const issues = []
   errors.set(page, issues)
-  page.on('pageerror', (err) => issues.push(err.message))
+  page.on('pageerror', (e) => issues.push(e.message))
+  page.on('console', (msg) => {
+    if (msg.type() === 'error' && msg.text().includes('THREE.')) issues.push(msg.text())
+  })
   page.on('response', (r) => {
     if (r.status() >= 400) issues.push(r.url())
   })
@@ -17,176 +23,209 @@ test.beforeEach(async ({ page }) => {
 })
 test.afterEach(async ({ page }) => expect(errors.get(page)).toEqual([]))
 
-import { films } from '../src/films.js'
-import { quests } from '../src/quests.js'
-
-async function play(page, s) {
-  const q = quests[s.art - 1]
-  await expect(page.locator('.film-name h2')).toHaveText(q.name)
-  await expect(page.locator('.subtitle-track div')).toHaveText(films[s.art - 1].lines[0])
-  await page.click('.skip')
-  await expect(page.locator('#chapter-info h2')).toHaveText(s.title)
-  await page.click('.touch-target')
-  for (const kind of [q.first, q.second]) {
-    await expect(page.locator('.board.' + kind)).toBeVisible()
-    // Exercise the built-in assist. It must always advance a real move.
-    const moves = await page.evaluate(() => {
-      for (let n = 0; n < 36; n++) {
-        if (document.querySelector('.board.solved')) return n
-        document.querySelector('.nudge').click()
+// Replays recorded keyboard events. Only the browser clock is accelerated.
+// The app has no debug API and every action goes through its regular controls.
+async function rewind(page, flat) {
+  await page.setViewportSize({ width: 640, height: 400 })
+  await page.addInitScript(
+    ({ flat }) => {
+      const pending = new Map()
+      let id = 0,
+        t = performance.now() + 30000
+      window.requestAnimationFrame = (fn) => {
+        pending.set(++id, fn)
+        return id
       }
-      return -1
-    })
-    expect(moves, kind).toBeGreaterThan(0)
-    await expect(page.locator('.board.' + kind)).toHaveCount(0)
-  }
-  await expect(page.locator('.choice p')).toHaveText(q.question)
-  await page.getByRole('button', { name: q.answer, exact: true }).click()
-  await expect(page.locator('#over.show')).toBeVisible()
-  await expect(page.locator('#over-detail')).toContainText(q.ending)
-  await expect(page.locator('#results a')).toHaveAttribute('href', reading(s))
-  expect((await data(page)).stars[s.id]).toBe(3)
-}
-
-async function bonus(page, s) {
-  await page.click('#extra')
-  for (let i = 0; i < 3; i++) {
-    await expect(page.locator('.puzzle .bar .kicker')).toContainText(i + 1 + ' / 3')
-    const p = s.stops[0].date
-      ? s.stops[i]
-      : await page
-          .locator('.puzzle .note')
-          .textContent()
-          .then((text) => s.stops.find((p) => p.clue === text))
-    await page
-      .locator('.answers button')
-      .filter({ hasText: p.date ? p.clue : p.item })
-      .click()
-  }
-  if (isFinale(s)) {
-    await expect(page.locator('.tiles')).toBeVisible()
-    await page.click('[data-do=preview]')
-    await expect(page.locator('.original')).toBeVisible()
-    await page.keyboard.press('Escape')
-    const tiles = await page.locator('[data-tile]').evaluateAll((nodes) =>
-      nodes.map((n) => {
-        const [x, y] = n.style.backgroundPosition.split(' ').map(parseFloat)
-        return Math.round((x / 100) * (nodes.length / 2 - 1)) + (Math.round(y / 100) * nodes.length) / 2
-      }),
-    )
-    for (let i = 0; i < tiles.length; i++) {
-      const j = tiles.indexOf(i)
-      if (i === j) continue
-      await page.click('[data-tile="' + i + '"]')
-      await page.click('[data-tile="' + j + '"]')
-      ;[tiles[i], tiles[j]] = [tiles[j], tiles[i]]
-    }
-  }
-  await expect(page.locator('#over.show')).toBeVisible()
-  await expect(page.locator('#results a')).toHaveAttribute('href', reading(s))
-  expect((await data(page)).stars[s.id]).toBe(3)
-}
-
-test('complete every book from the beginning to the Constitution', async ({ page }) => {
-  test.setTimeout(360000)
-  await page.click('#begin')
-  for (const s of main) {
-    await test.step(s.title, async () => {
-      await play(page, s)
-      if (s.art !== 47) await bonus(page, s)
-      if (s !== main.at(-1)) await page.click('#advance')
-    })
-  }
-  await expect(page.locator('#over-title')).toHaveText('Journey complete')
-  await bonus(page, main.at(-1))
-  await page.click('#advance')
-  await expect(page.locator('#begin')).toContainText('Play Again')
-})
-
-test('touch layout, optional topic and the last painting', async ({ page }) => {
-  test.setTimeout(45000)
-  await page.setViewportSize({ width: 375, height: 667 })
-  await page.click('#select')
-  await page.click('[data-grade="9"]')
-  await page.click('[data-id="ix-1"]')
-  await play(
-    page,
-    stories.find((s) => s.optional),
+      window.cancelAnimationFrame = (key) => pending.delete(key)
+      window.advance = (keys = []) => {
+        const event = (code, down) => {
+          const key = code.startsWith('Key') ? code.at(-1).toLowerCase() : code
+          document.body.dispatchEvent(
+            new KeyboardEvent(down ? 'keydown' : 'keyup', { bubbles: true, cancelable: true, code, key }),
+          )
+        }
+        for (const code of keys) event(code, true)
+        const batch = Array.from(pending.values())
+        pending.clear()
+        t += 101
+        for (const fn of batch) fn(t)
+        for (const code of keys) event(code, false)
+      }
+      if (flat) {
+        const original = HTMLCanvasElement.prototype.getContext
+        HTMLCanvasElement.prototype.getContext = function (name, ...args) {
+          return name === 'webgl2' ? null : original.call(this, name, ...args)
+        }
+      }
+      localStorage.setItem('omarchy-game:itihaas:muted', 'true')
+    },
+    { flat },
   )
-  await page.click('#advance')
-  await expect(page.locator('#chapter-info')).toContainText('Class 10')
+  await page.reload()
+}
+
+async function perform(page, s) {
+  const result = await page.evaluate(
+    ({ frames, id, grade }) => {
+      const get = (selector) => document.querySelector(selector)
+      if (document.body.dataset.view === 'title') get('#select').click()
+      else get('#over [data-do=chapters]').click()
+      get('[data-grade="' + grade + '"]').click()
+      get('[data-id="' + id + '"]').click()
+      const movie = get('.film-name h2')?.textContent
+      get('.skip').click()
+      window.advance()
+      const renderer = get('.vista')?.hasAttribute('data-engine') ? 'webgl' : 'canvas'
+      const gl = renderer === 'webgl' && get('.vista').getContext('webgl2')
+      const sample = new Uint8Array(4)
+      if (gl) {
+        gl.readPixels(
+          gl.drawingBufferWidth >> 1,
+          gl.drawingBufferHeight >> 1,
+          1,
+          1,
+          gl.RGBA,
+          gl.UNSIGNED_BYTE,
+          sample,
+        )
+        if (!sample.slice(0, 3).some(Boolean)) throw new Error('No colour at the centre of the opening frame')
+      }
+      const tasks = new Set()
+      for (const buttons of frames) {
+        tasks.add(get('#field').dataset.verb)
+        window.advance(buttons)
+      }
+      // Drain the GPU command queue before this tab can be closed.
+      if (gl) {
+        gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, sample)
+        if (gl.isContextLost()) throw new Error('Lost the 3D context during the mission')
+      }
+      return {
+        movie,
+        renderer,
+        tasks: [...tasks],
+        ending: get('#over-detail').textContent,
+        link: get('#results a')?.getAttribute('href'),
+        view: document.body.dataset.view,
+        objective: get('.objective h3')?.textContent,
+        notice: get('.exchange p')?.textContent,
+      }
+    },
+    { frames: record(s), id: s.id, grade: s.grade },
+  )
+  expect(result.view, JSON.stringify(result)).toBe('won')
+  expect(result.tasks).toContain('recover')
+  expect(result.movie).toBe(quests[s.art - 1].name)
+  expect(result.ending).toContain(quests[s.art - 1].ending)
+  expect(result.link).toBe(reading(s))
+  return result.renderer
+}
+test('a player can walk up to the deer, interact and resume the new checkpoint', async ({ page }) => {
+  await page.setViewportSize({ width: 800, height: 510 })
+  await page.click('#begin')
   await page.click('.skip')
-  await page.click('#hud button')
-  await page.click('[data-grade="12"]')
-  await page.click('[data-id="lehs3-12"]')
-  await play(page, main.at(-1))
-  await page.click('#advance')
-  await expect(page.locator('.selector')).toBeVisible()
+  await expect(page.locator('#field')).toHaveAttribute('data-verb', 'deer')
+  await page.keyboard.down('w')
+  await page.waitForFunction(() => Number(document.querySelector('#field').dataset.distance) < 3, null, {
+    timeout: 14000,
+  })
+  await page.keyboard.up('w')
+  await page.keyboard.press('e')
+  await expect(page.locator('.exchange')).toBeVisible({ timeout: 12000 })
+  await expect(page.locator('.exchange')).toContainText('timeline')
+  await page.click('.exchange button')
+  await page.keyboard.press('Escape')
+  await expect(page.locator('#paused')).toBeVisible()
+  await page.click('#paused [data-do=home]')
+  await page.reload()
+  await page.click('#begin')
+  await expect(page.locator('#field')).toHaveAttribute('data-verb', 'trail')
+  await expect(page.locator('.exchange')).toBeHidden()
+  await page.click('#journal')
+  await expect(page.locator('#popup')).toContainText('Rock shelter scout')
+  await page.keyboard.press('Escape')
+  await page.click('#pause')
+  await page.click('#paused [data-do=restart]')
+  await expect(page.locator('.film-name h2')).toHaveText('The missing pages')
 })
 
-test('a returning player gets the new introduction, guided moves, choices and saved stars', async ({
+test('mobile stick, action button and dialogue work with touch events', async ({ browser, baseURL }) => {
+  const page = await browser.newPage({
+    viewport: { width: 390, height: 844 },
+    deviceScaleFactor: 1,
+    isMobile: true,
+    hasTouch: true,
+    reducedMotion: 'reduce',
+  })
+  const errors = []
+  page.on('pageerror', (e) => errors.push(e.message))
+  await page.goto(baseURL)
+  await page.tap('#begin')
+  await page.tap('.skip')
+  const b = await page.locator('.stick').boundingBox()
+  const session = await page.context().newCDPSession(page)
+  const send = (type, points) => session.send('Input.dispatchTouchEvent', { type, touchPoints: points })
+  const x = b.x + b.width / 2,
+    y = b.y + b.height / 2
+  await send('touchStart', [{ x, y }])
+  await send('touchMove', [{ x, y: y - 42 }])
+  await page.waitForFunction(() => Number(document.querySelector('#field').dataset.distance) < 3, null, {
+    timeout: 14000,
+  })
+  await send('touchEnd', [])
+  await page.tap('[data-control=use]')
+  await expect(page.locator('.exchange')).toContainText('deer', { timeout: 12000 })
+  await page.tap('.exchange button')
+  await expect(page.locator('.objective h3')).toContainText('Track')
+  await page.tap('#pause')
+  await page.tap('#paused [data-do=home]')
+  await page.tap('#select')
+  await page.tap('[data-grade="12"]')
+  await page.tap('[data-id="lehs3-12"]')
+  await expect(page.locator('.film-name h2')).toContainText('The last blank page')
+  expect(errors).toEqual([])
+  await page.close()
+})
+test('legacy chapters keep their stars and journal notes but start with the new briefing', async ({
   page,
 }) => {
-  const s = main[0]
   await page.evaluate(
-    (key) =>
+    (k) =>
       localStorage.setItem(
-        key,
+        k,
         JSON.stringify({
           current: 'fees1-4',
+          runs: { 'fees1-4': { order: [2, 3, 1, 0], found: 2, misses: 0, watched: true } },
           stars: { 'fees1-5': 3 },
-          runs: {
-            'fees1-4': {
-              found: 0,
-              matched: 0,
-              misses: 0,
-              order: [1, 0, 3, 2],
-              prompts: [2, 1, 0],
-              options: [0, 2, 1],
-              tiles: [],
-            },
-          },
         }),
       ),
     saveKey,
   )
   await page.reload()
-  await page.keyboard.press('Space')
-  await expect(page.locator('.subtitle-track')).toContainText("I'm Mira")
-  await page.click('.skip')
-  await page.click('.guide .gold')
-  await expect(page.locator('#score')).toHaveText('1')
-  await page.reload()
   await page.click('#begin')
-  await expect(page.locator('.dust canvas')).toBeVisible()
-  const { x, y, width, height } = await page.locator('.dust canvas').boundingBox()
-  await page.mouse.move(x + 18, y + height * 0.39)
-  await page.mouse.down()
-  await page.mouse.move(x + width - 18, y + height * 0.39, { steps: 8 })
-  await page.mouse.move(x + 18, y + height * 0.6, { steps: 8 })
-  await page.mouse.up()
-  for (let i = 0; i < 3; i++) await page.getByRole('button', { name: 'Plant seed ' + (i + 1) }).click()
-  await page.click('#journal')
-  await expect(page.locator('#popup')).toContainText(s.stops[0].story)
-  await page.keyboard.press('Escape')
-  await page.click('[data-do="rethink"]')
-  await expect(page.locator('.choice p')).toHaveText(quests[0].retry)
-  await page.click('[data-do="decide"]')
-  const game = await data(page)
-  expect(game.stars[s.id]).toBe(2)
-  expect(game.stars['fees1-5']).toBe(3)
-  await page.click('#advance')
-  await page.keyboard.press('Escape')
-  await page.click('[data-do=restart]')
+  await expect(page.locator('video')).toBeVisible()
   await page.click('.skip')
-  await page.keyboard.press('ArrowRight')
-  await expect(page.locator('.touch-target:focus')).toHaveCount(1)
-  await page.keyboard.press('p')
-  await page.click('#paused [data-do=home]')
-  await page.click('footer button')
-  await expect(page.locator('#popup details')).toHaveCount(7)
+  await page.click('#journal')
+  await expect(page.locator('.records')).toContainText(stories[0].stops[1].story)
+  expect((await data(page)).stars['fees1-5']).toBe(3)
 })
-
+test('the gameplay trailer leaves the save untouched', async ({ page }) => {
+  await page.click('[data-do=trailer]')
+  await page.click('.skip')
+  await expect(page.locator('#title')).toBeVisible()
+  expect(await data(page)).toBeNull()
+})
+test('an unavailable trailer still previews the missions and returns to the menu', async ({ page }) => {
+  await page.route('**/trailer.mp4', (route) => route.abort())
+  await page.click('[data-do=trailer]')
+  await expect(page.locator('.fallback')).toBeVisible()
+  for (const role of ['scout', 'courier', 'fight']) {
+    await expect(page.locator('video')).toHaveAttribute('poster', '/preview/' + role + '.jpg')
+    await page.click('.toggle-film')
+  }
+  await expect(page.locator('#title')).toBeVisible()
+  expect(await data(page)).toBeNull()
+})
 test('a movie can be replayed, muted and paused, then yields control automatically', async ({ page }) => {
   await page.click('#begin')
   const video = page.locator('video')
@@ -209,7 +248,7 @@ test('a movie can be replayed, muted and paused, then yields control automatical
     v.currentTime = v.duration - 1.3
   })
   await expect(page.locator('.subtitle-track')).toContainText('Touch it')
-  await expect(page.locator('.touch-target')).toBeVisible()
+  await expect(page.locator('.vista')).toBeVisible()
   await page.click('#pause')
   await page.click('#replay-story')
   await expect(video).toBeVisible()
@@ -223,118 +262,55 @@ test('when media fails the complete illustrated story still plays at the readerâ
     await expect(page.locator('.subtitle-track div')).toHaveText(line)
     await page.click('.toggle-film')
   }
-  await expect(page.locator('.touch-target')).toBeVisible()
+  await expect(page.locator('.vista')).toBeVisible()
 })
 
-test('solve the boards using their visible controls on a phone', async ({ page }) => {
-  test.setTimeout(75000)
-  await page.setViewportSize({ width: 375, height: 667 })
-  await page.click('#select')
-  const open = async (s) => {
-    await page.click('[data-grade="' + s.grade + '"]')
-    await page.click('[data-id="' + s.id + '"]')
-    await page.click('.skip')
-    await page.click('.touch-target')
-  }
-  const map = () => page.click('#hud button')
-  const part = (i) => page.locator('.board button[data-part="' + i + '"]')
-  // Walk the paths as they are drawn, including backtracking from detours.
-  const walk = async () => {
-    const seen = new Set()
-    for (let step = 0; step < 24; step++) {
-      const here = await page.locator('.here').getAttribute('data-part')
-      seen.add(here)
-      if (here === '11') return
-      const stops = await page
-        .locator('.route button:enabled')
-        .evaluateAll((nodes) => nodes.map((n) => [n.dataset.part, !!n.firstElementChild]))
-      const move = stops.find(([i]) => !seen.has(i)) || stops.find(([, check]) => check)
-      await part(move[0]).click()
-      if (move[0] === '11') return
-    }
-    throw new Error('Could not reach the flag')
-  }
-  await open(stories[1])
-  await walk()
-  await expect(page.locator('.echo')).toBeVisible()
-  // The small gold symbol on the pattern tells the player which icon to copy.
-  while (await page.locator('.pattern .next').count()) {
-    const icon = await page.locator('.pattern .next svg').innerHTML()
-    const options = await page.locator('.echo button svg').evaluateAll((all) => all.map((s) => s.innerHTML))
-    await part(options.indexOf(icon)).click()
-  }
-  await expect(page.locator('.choice')).toBeVisible()
-  await map()
-  await open(stories[2])
-  for (let n = 0; n < 28; n++) {
-    await page.locator('.waiting').click()
-    if (!(await page.locator('.waiting').count())) break
-  }
-  await expect(page.locator('.press')).toBeVisible()
-  await part(0).click()
-  await part(0).click()
-  await expect(page.locator('.choice')).toBeVisible()
-  await map()
-  await open(stories[4])
-  // Inspect a pair of cards at a time. Matched symbols stay visible.
-  for (let i = 0; i < 6; i++) {
-    if (!(await page.locator('.pairs').count())) break
-    if (await part(i).isDisabled()) continue
-    for (let j = i + 1; j < 6; j++) {
-      if (await part(j).isDisabled()) continue
-      await part(i).click()
-      await part(j).click()
-      if (await part(i).isDisabled()) break
-      await expect(part(i)).toHaveAttribute('aria-pressed', 'false')
-    }
-  }
-  await expect(page.locator('.weave')).toBeVisible()
-  for (const i of [0, 1, 2]) {
-    const name = (await part(i).getAttribute('aria-label')).split(' Â· ')[1]
-    await part(i).click()
-    await page.getByRole('button', { name: new RegExp('Right .*' + name) }).click()
-  }
-  await expect(page.locator('.choice')).toBeVisible()
-  await map()
-  await open(stories[23])
-  for (let n = 0; n < 4; n++) {
-    const first = page.locator('.restore button:enabled').first()
-    if (!(await first.count())) break
-    const destination = Number((await first.getAttribute('aria-label')).split(' ').at(-1)) - 1
-    await first.click()
-    await part(destination).click()
-  }
-  await expect(page.locator('.press')).toBeVisible()
-})
-
-test('the intro can be watched separately without changing progress', async ({ page }) => {
-  const before = await data(page)
-  await page.click('[data-do=trailer]')
-  await expect(page.locator('video')).toHaveAttribute('src', '/film/1.mp4')
+test('a mission link offers the right role and waits before changing the save', async ({ page }) => {
+  await page.goto('/?mission=hees1-3')
+  await expect(page.locator('#invitation')).toContainText('Hill fort courier')
+  expect(await data(page)).toBeNull()
+  await page.click('#begin')
+  await expect(page.locator('.film-name h2')).toHaveText('The hill fort dispatch')
+  await expect(page.locator('.film-name')).toContainText('Hill fort courier')
   await page.click('.skip')
-  await expect(page.locator('#begin')).toBeVisible()
-  expect(await data(page)).toEqual(before)
+  await expect(page.locator('.objective h3')).toContainText('dispatch')
+  expect((await data(page)).current).toBe('hees1-3')
 })
 
-test('a slow landscape never hides the first tap behind the dialogue', async ({ page }) => {
-  await page.setViewportSize({ width: 375, height: 667 })
-  let release
-  const slow = new Promise((resolve) => {
-    release = resolve
-  })
-  await page.route('**/scenes/23.webp', async (route) => {
-    await slow
-    await route.continue()
-  })
-  try {
-    await page.click('#select')
-    await page.click('[data-grade="9"]')
-    await page.click('[data-id="ix-1"]')
-    await page.click('.skip')
-    await expect(page.locator('.landscape')).toHaveJSProperty('naturalWidth', 0)
-    await page.click('.touch-target')
-    await expect(page.locator('.board.press')).toBeVisible()
-  } finally {
-    release()
+test('all classes and all of their mission roles are selectable', async ({ page }) => {
+  await page.click('#select')
+  for (let i = 6; i <= 12; i++) {
+    await page.click('[data-grade="' + i + '"]')
+    const list = stories.filter((s) => s.grade === i)
+    await expect(page.locator('.list [data-id]')).toHaveCount(list.length)
+    for (const s of list) await expect(page.locator('[data-id="' + s.id + '"]')).toContainText(s.title)
   }
+  await page.click('#popup [data-do=sources]')
+  await expect(page.locator('#popup details')).toHaveCount(7)
+})
+
+// Run the accelerated renders last so they do not compete with real-time input tests.
+test('play all 47 missions and save every chapter when WebGL is unavailable', async ({ page }) => {
+  test.setTimeout(240000)
+  await rewind(page, true)
+  for (const s of stories) expect(await perform(page, s)).toBe('canvas')
+  const save = await data(page)
+  expect(Object.keys(save.stars).length).toEqual(47)
+  expect(save.current).toBe(null)
+  expect(save.runs).toEqual({})
+})
+test('3D renderer plays a full mission and can replay it', async ({ page }) => {
+  test.setTimeout(process.env.RENDER_CHAPTERS ? 720000 : 420000)
+  await rewind(page, false)
+  const which = process.env.RENDER_CHAPTERS?.split(',').map(Number) || [1]
+  for (const n of which) {
+    expect(await perform(page, stories[n - 1])).toBe('webgl')
+    if (process.env.RENDER_CHAPTERS) console.log('Finished mission', n)
+  }
+  expect(
+    await page.evaluate(() => {
+      document.querySelector('#over [data-do=restart]').click()
+      return document.querySelector('.film-name h2').textContent
+    }),
+  ).toBe(quests[which.at(-1) - 1].name)
 })

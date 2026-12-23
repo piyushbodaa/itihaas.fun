@@ -3,18 +3,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { stories } from '../src/stories.js'
 import { books, reading } from '../src/sources.js'
-import {
-  main,
-  nextChapter,
-  fresh,
-  stamp,
-  loadGame,
-  choose,
-  complete,
-  solved,
-  valid,
-  isFinale,
-} from '../src/campaign.js'
+import { main, nextChapter, fresh, stamp, loadGame, closeStory, valid, isFinale } from '../src/campaign.js'
 
 test('the path follows the printed books and keeps the syllabus supplement separate', () => {
   assert.deepEqual(
@@ -46,37 +35,30 @@ test('every chapter has three distinct clues, a source and its own illustration'
   }
 })
 
-test('all campaigns finish, retain high scores and survive reloads', () => {
+test('stars persist across replays and the next chapter follows the printed book', () => {
   for (const s of stories) {
     let data = loadGame(null)
     for (const misses of [1, 0, 4]) {
       data.current = s.id
-      data.runs[s.id] = fresh(s, () => 0.32)
-      for (let i = 0; i < misses; i++) assert.equal(choose(data.runs[s.id], 3), false)
-      for (const i of [0, 1, 2]) {
-        data = loadGame(JSON.parse(JSON.stringify(data)))
-        assert.equal(choose(data.runs[s.id], i), true)
-      }
-      const run = data.runs[s.id]
-      assert.equal(stamp(run), Math.max(1, 3 - misses))
-      assert.equal(solved(run), false)
-      for (const i of run.prompts) assert.equal(choose(run, i), true)
-      if (isFinale(s)) {
-        assert.equal(solved(run), false)
-        run.tiles.sort((a, b) => a - b)
-      }
-      assert.equal(solved(run), true)
-      complete(data, s)
+      data.runs[s.id] = { ...fresh(), misses }
+      closeStory(data, s)
+      assert.equal(data.current, s.id)
+      data = loadGame(JSON.parse(JSON.stringify(data)))
+      data.runs[s.id].found = 3
+      assert.equal(stamp(data.runs[s.id]), Math.max(1, 3 - misses))
+      closeStory(data, s)
       assert.equal(data.runs[s.id], undefined)
       assert.equal(data.stars[s.id], misses === 1 ? 2 : 3)
+      if (nextChapter(s)) assert.equal(data.current, nextChapter(s).id)
     }
   }
 })
+
 test('malformed saves cannot inject invalid moves', () => {
   const s = main[0]
-  const run = fresh(s, () => 0.42)
+  const run = fresh()
   assert.equal(valid(s, run), true)
-  run.order[0] = run.order[1]
+  run.leg = -14
   const game = loadGame({ current: 'bad', runs: { [s.id]: run }, stars: { [s.id]: 8 } })
   assert.deepEqual(game, { current: null, runs: {}, stars: {} })
 })
@@ -93,7 +75,7 @@ test('each stop has an original film, captions, interactive story and ending', (
     const q = quests[art - 1],
       f = films[art - 1]
     assert.ok(Object.values(q).every(Boolean), title)
-    assert.notEqual(q.first, q.second)
+    assert.notEqual(q.answer, q.other)
     assert.equal(f.cuts.length, f.lines.length)
     assert.ok(f.lines.every(Boolean) && f.target && f.x > 0 && f.x < 100 && f.y > 0 && f.y < 100)
     assert.ok(f.cuts.every((cut, i) => cut < f.duration && (!i || cut > f.cuts[i - 1])))

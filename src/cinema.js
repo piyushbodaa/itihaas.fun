@@ -1,21 +1,33 @@
 // Keep text on the page so it scales independently of the movie on phones.
 // The same transcript doubles as a user-paced storyboard if video can't play.
 import { icon } from './symbols.js'
+import { missions } from './world/missions.js'
 import { films } from './films.js'
 import { unitLabel } from './sources.js'
 
 export function playFilm(field, chapter, quest, muted, done, preview = false) {
   const id = chapter.art
-  const { lines, cuts, duration } = films[id - 1]
+  const { lines, cuts } = preview
+    ? {
+        lines: [
+          'Follow a painted deer to an ancient camp and search for traces of life there.',
+          'Ride through the northern passes carrying news from Panipat.',
+          'Dodge the warning rings and drive the ink out of the journal.',
+        ],
+        cuts: [0, 11, 22],
+      }
+    : films[id - 1]
+  const duration = preview ? 32 : films[id - 1].duration
   const wide = '/scenes/' + id + '.webp'
-  const slides =
-    id === 1
+  const slides = preview
+    ? ['/preview/scout.jpg', '/preview/courier.jpg', '/preview/fight.jpg']
+    : id === 1
       ? [0, 1, 2, 3].map((i) => '/stills/prologue-' + i + '.webp').concat(wide)
       : [wide, '/stills/' + id + '.webp', wide]
-  field.className = 'cinema'
+  field.className = preview ? 'cinema preview' : 'cinema'
   field.innerHTML = `
     <div class="shot"><video playsinline disablepictureinpicture preload="auto" poster="${slides[0]}" aria-label="${quest.name}"></video></div>
-    <div class="film-name"><div class="kicker">Class ${chapter.grade} · ${unitLabel(chapter)}</div><h2>${quest.name}</h2></div>
+    <div class="film-name"><div class="kicker">Class ${chapter.grade} · ${unitLabel(chapter)}</div><h2>${quest.name}</h2><p class="film-role">Your role · ${missions[id - 1].role}</p></div>
     <div class="subtitle-track"><span class="kicker">${id === 1 || id === 47 ? 'Mira' : 'From the journal'}</span><div aria-live="polite" aria-atomic="true"></div></div>
     <div class="transport">
       <button class="circle toggle-film"></button>
@@ -29,6 +41,12 @@ export function playFilm(field, chapter, quest, muted, done, preview = false) {
     skip = get('.skip'),
     captions = get('.subtitle-track div')
   const progress = get('progress')
+  if (preview) {
+    get('.film-name').hidden = true
+    get('.subtitle-track span').textContent = 'Itihaas · Gameplay'
+
+    video.setAttribute('aria-label', 'Itihaas gameplay trailer')
+  }
   let active = true,
     suspended = false,
     paused = false,
@@ -37,10 +55,10 @@ export function playFilm(field, chapter, quest, muted, done, preview = false) {
     timer,
     wait
   function caption(i) {
-    if (slide === i) return
+    if (slide === i || (preview && !manual)) return
     slide = i
     video.style.objectPosition =
-      i >= (id === 1 ? 3 : lines.length - 1) ? films[id - 1].x + '% center' : 'center'
+      !preview && i >= (id === 1 ? 3 : lines.length - 1) ? films[id - 1].x + '% center' : 'center'
     captions.textContent = lines[i]
   }
   function controls() {
@@ -51,7 +69,7 @@ export function playFilm(field, chapter, quest, muted, done, preview = false) {
   }
   function still(i) {
     caption(i)
-    video.poster = slides[id === 1 ? [0, 2, 3, 4, 4][i] : i]
+    video.poster = slides[!preview && id === 1 ? [0, 2, 3, 4, 4][i] : i]
     progress.value = cuts[i]
     play.innerHTML =
       (i === lines.length - 1 ? (preview ? 'Main menu' : 'Start playing') : 'Continue') + ' ' + icon('next')
@@ -65,6 +83,7 @@ export function playFilm(field, chapter, quest, muted, done, preview = false) {
     play.className = 'toggle-film text-play'
     play.removeAttribute('aria-label')
     play.removeAttribute('title')
+    field.classList.remove('preview')
     field.classList.add('fallback')
     still(Math.max(0, slide))
   }
@@ -123,7 +142,7 @@ export function playFilm(field, chapter, quest, muted, done, preview = false) {
   video.onerror = fallback
   video.onplaying = () => clearTimeout(wait)
   video.onwaiting = timeout
-  video.src = '/film/' + id + '.mp4'
+  video.src = preview ? '/trailer.mp4' : '/film/' + id + '.mp4'
   update()
   sync()
   return {

@@ -3,24 +3,42 @@
 [![CI](https://github.com/piyushbodaa/itihaas.fun/actions/workflows/ci.yml/badge.svg)](https://github.com/piyushbodaa/itihaas.fun/actions/workflows/ci.yml)
 [![License MIT](https://img.shields.io/badge/License-MIT-176761.svg)](LICENSE)
 
-[**Play at itihaas.fun**](https://itihaas.fun) · [Chapter guide](docs/curriculum.md) · [Contribute](CONTRIBUTING.md)
+[**Play Itihaas**](https://itihaas.fun) · [Watch the 32-second gameplay trailer](https://itihaas.fun/trailer.mp4) · [All missions](docs/missions.md) · [Reading guide](docs/curriculum.md)
 
-[![Looking across a river towards an Indian hill fort at sunset](public/journey.webp)](https://itihaas.fun)
+[![A courier riding the northern dispatch route in the Class 8 Maratha mission](public/preview/courier.jpg)](https://itihaas.fun/?mission=hees1-3)
 
-Every page of Mira’s grandmother’s journal has gone blank. A brass compass whisks you both into a rock shelter where one painted deer has begun to glow. Touch it to bring the first page back.
+Mira opens her grandmother’s journal and finds every page blank. In a rock shelter, a painted deer stirs. Follow it to an old camp, protect the dig and find out what the people who lived there left behind.
 
-**Itihaas** is a free, illustrated history game for the browser. It follows the English NCERT school sequence for 2026–27, with original writing and direct links to the readings. It is an independent project.
+**Itihaas** is a free, third-person history adventure for the browser. The 46 main missions follow the 2026–27 English NCERT school books. Each mission has a playable role, a narrated opening film, three acts and a field investigation. The stories draw on history. The dialogue, time travel, ink creatures and encounters are fictional. The scenery and objects are stylised teaching models.
 
-## Play
+## Choose a mission
 
-- Choose **Begin Journey** or pick any chapter. A short narrated film introduces each story. Pause, replay or skip with the on-screen controls. **Watch Intro** plays the opening independently of your save.
-- Touch the glowing detail or use the gold button. Follow Mira’s directions to make two more discoveries. Brush away dust, plant grain, connect waterways, guide a traveller, match cards, weave threads, repeat a pattern, time a press or repair a picture. **Help me** makes one move for you.
-- Decide how to finish the story. A first-try answer earns three stars. A mistake reveals an explanation and a second chance. Check the field journal for longer readings.
-- Continue to the next chapter or play a bonus puzzle. Match evidence or put events in order. At the end of each class there’s also a painting to restore.
-- Use touch, mouse or the keyboard. Use arrows or WASD to focus a control, Enter or Space to choose, Tab for other controls, Esc to pause or close, M for sound and ? for help. Space also brushes dust away. Reduced motion simplifies the timing challenge.
-- Each film loads on demand with English captions. If video playback fails, step through the illustrated story at your own pace.
+- Start as a [rock shelter scout](https://itihaas.fun/?mission=fees1-4). Walk to the painted deer, press **E** or tap the gold action button and follow its tracks.
+- As a [river pilot](https://itihaas.fun/?mission=fees1-5), steer through the current and trace how the names India and Bharat travelled.
+- As a [hill fort courier](https://itihaas.fun/?mission=hees1-3), slip past sentries, ride through Panipat and defend the Maratha dispatches against an ink guardian.
+- As a [Constituent Assembly clerk](https://itihaas.fun/?mission=lehs3-12), recover the proposals and debates that shaped the Constitution.
 
-The browser saves your completed activities and best stars on this device. An unfinished individual activity or bonus puzzle starts again after a reload. No account, advertising or analytics. Clearing site data clears progress.
+**Begin Journey** follows book order. **Select Chapter** lets you jump straight into a role. The opening films have English captions, pause, replay and skip controls. If playback fails, advance through the illustrated story at your own pace.
+
+## Controls
+
+| Action | Keyboard and mouse | Touch |
+| --- | --- | --- |
+| Move and look | WASD or arrow keys, drag to look | Left stick, drag the scene to look |
+| Interact up close | E or click the action | Tap the gold action button |
+| Chain staff strikes | Hold E | Hold Strike |
+| Jump, then strike for a slam | Space, then E | Jump, then Strike |
+| Dodge, or boost on a horse or boat | Shift | Dodge or Boost |
+| Throw the returning compass | F or right-click | Cast |
+| Pause, mute, help | Esc, M, ? | Pause, speaker, journal |
+
+Follow the gold marker and the route map. Watch for red attack rings. The compass can stagger enemies, blind a watcher, uncover traces and strike distant gongs. Your role has one of six specialties. Open the journal to see yours, check the evidence and read the official chapter.
+
+Each act has a spinning compass off the main path. It restores health and unlocks a note early. At a fork, walk up to a banner and confirm your decision. A wrong choice or find costs a star and gives a hint. You can retry a failed objective from its checkpoint.
+
+Completed objectives, notes and best stars are saved in this browser. Clearing site data clears progress. Returning players keep completed chapters, stars and previously earned notes. Unfinished chapters from the earlier activity game start at the new mission opening. No account, ads or analytics.
+
+## Curriculum
 
 | Class | Main chapters | Route |
 | --- | ---: | --- |
@@ -53,10 +71,18 @@ npm run test:browser
 npm run preview
 ```
 
-Vite emits static files in `dist/`. Serve them at the root of a site. The application has no backend, remote fonts or runtime secrets. Three.js powers optional light effects. Gameplay works with WebGL disabled. Opening a URL ending in `#seed=1` starts an isolated practice session with no writes to the real save.
+Vite emits static files in `dist/`. Serve them at the root of a site. The application has no backend, remote fonts or runtime secrets. Three.js renders the 3D world with WebGL 2. The game can switch to a simplified overhead canvas view with the same missions and controls when WebGL is unavailable. Opening a URL ending in `#seed=1` starts an isolated practice session with no writes to the real save.
+
+The tests simulate each campaign route and replay keyboard events in Chromium. The browser suite covers all 47 missions in the overhead view, a 3D playthrough, phone touch input, keyboard controls, movie playback and saves. To exercise every 3D mission on a GPU-enabled Linux machine, run the following command.
+
+```sh
+CHROME_BIN=/usr/bin/google-chrome-stable RENDER_GPU=1 RENDER_CHAPTERS=$(seq -s ',' 1 47) npm run test:browser
+```
 
 ## Contributing and credits
 
 Contributions to history, translation, gameplay and accessibility are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md). To report an error, [open a historical correction](https://github.com/piyushbodaa/itihaas.fun/issues/new?template=history.yml) with the source and page.
+
+The game builds its characters, equipment, evidence and landscapes in code. The trailer uses captured gameplay. The exploration and combat tracks in [public/score](public/score) were generated for Itihaas with OpenAI Sound. The game crossfades between them and synthesises action sounds in the browser.
 
 Original project contributions are offered under the [MIT license](LICENSE). The game frame draws on [Omarchy Game Vibes](https://github.com/basecamp/omarchy). Font, Three.js and Omarchy notices are in [public/licenses](public/licenses). [Illustration prompts and provenance](docs/art.md) document the generated scenes. The [chapter film guide](docs/films.md) includes the new art prompts, audio credits and renderer instructions. The linked NCERT and CBSE materials retain their respective rights and are outside the project license. NCERT and CBSE have not endorsed this game.

@@ -1,6 +1,6 @@
 # Itihaas reading guide · 2026–27
 
-The game follows published NCERT chapter order. This means players visit some periods twice and travel back in time at the start of later books. Each illustrated expedition combines a guided discovery and two activities with a decision. The field journal holds three historical notes per chapter. Mira, the magical journal and the individual encounters are fictional framing devices. The words, search prompts, choices and artwork are original game material. Use the PDF links below to read the full chapters, examples and exercises.
+The game follows published NCERT chapter order. This means players visit some periods twice and travel back in time at the start of later books. Each [mission](missions.md) gives the player a role, three acts and an investigation. The field journal holds three historical notes per chapter. The scenes blend places and periods for play. Mira, the journal, conversations and encounters with ink creatures are fictional. Use the PDF links below to read the full chapters, examples and exercises.
 
 ## Scope
 
@@ -11,7 +11,7 @@ The [CBSE curriculum index](https://cbseacademic.nic.in/curriculum_2027.html) li
 ## Edition decisions
 
 - The revised Class 8 Part 2 has eight chapters. The preface places Cultural Currents at the end for this edition, even though it deals with earlier centuries.
-- The Class 9 CBSE outline (page 12) includes India and the World I. The published [Part 2 front matter](https://ncert.nic.in/textbook/pdf/iest2ps.pdf) says this topic moved to Grade 10. Its optional puzzle draws on [Harappan trade](https://ncert.nic.in/textbook/pdf/fees106.pdf), [connections across Asia](https://ncert.nic.in/textbook/pdf/gees106.pdf) and [exchange beyond the subcontinent](https://ncert.nic.in/textbook/pdf/lehs101.pdf). The main route goes directly from Resistance and Resilience to the published Class 10 book.
+- The Class 9 CBSE outline (page 12) includes India and the World I. The published [Part 2 front matter](https://ncert.nic.in/textbook/pdf/iest2ps.pdf) says this topic moved to Grade 10. Its optional mission draws on [Harappan trade](https://ncert.nic.in/textbook/pdf/fees106.pdf), [connections across Asia](https://ncert.nic.in/textbook/pdf/gees106.pdf) and [exchange beyond the subcontinent](https://ncert.nic.in/textbook/pdf/lehs101.pdf). The main route goes directly from Resistance and Resilience to the published Class 10 book.
 - Class 10 includes chapter 3 beyond section 1.3 for project work and chapter 4 for periodic assessment. The game is designed as a reading companion.
 - NCERT combines Class 11 themes 2 and 3 into the same file. The links open the relevant page. Class 12 themes run from 1 to 12 while the PDF numbering restarts with each part.
 - Geography, civics, economics, map drills, introductory surveys and textbook activities are outside this chapter selection. These are compact teaching episodes and do not replace the books.

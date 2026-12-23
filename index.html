@@ -6,7 +6,7 @@
     <title>Itihaas · A Journey Through Time</title>
     <meta
       name="description"
-      content="Travel through NCERT history for Classes 6–12 with Mira. Restore the missing pages of her grandmother’s journal through games and choices."
+      content="Travel through NCERT history for Classes 6–12 with Mira. Restore the missing pages of her grandmother’s journal on a third-person adventure."
     />
     <meta name="theme-color" content="#03292d" />
     <link rel="icon" href="/icon.svg" type="image/svg+xml" />
@@ -22,6 +22,7 @@
           <h1>Itihaas</h1>
           <div class="subtitle">A Journey Through Time</div>
           <div class="actions">
+            <div id="invitation" class="kicker" hidden></div>
             <button id="begin" class="plate gold" data-do="begin">
               <span data-icon="play"></span><span id="begin-label">Begin Journey</span>
             </button>
@@ -29,7 +30,9 @@
               <span data-icon="map"></span>Select Chapter
             </button>
             <div class="menu-links">
-              <button class="quiet learn" data-do="trailer"><span data-icon="play"></span>Watch Intro</button>
+              <button class="quiet learn" data-do="trailer">
+                <span data-icon="play"></span>Watch Trailer
+              </button>
               <button class="quiet learn" data-do="help"><span data-icon="help"></span>How to Play</button>
             </div>
           </div>
@@ -74,7 +77,6 @@
           <p id="over-detail"></p>
           <div id="results"></div>
           <button id="advance" class="plate gold" data-do="next"></button>
-          <button id="extra" class="plate" data-do="extra">Bonus puzzle</button>
           <button class="plate" data-do="chapters">Select Chapter</button>
           <div class="inline">
             <button class="quiet" data-do="restart">Replay</button
@@ -91,19 +93,22 @@
               film. Use the controls to pause, replay or skip it.
             </p>
             <p>
-              <b>Touch the glow.</b> Tap the highlighted object or the gold button. Follow Mira’s instructions
-              to recover the next two pages. Use Help me for a free move.
+              <b>Move your character.</b> Use WASD, the arrow keys or the touch stick. Drag to look around.
+              Follow the gold marker. Approach a person or object and press E or tap the action button.
             </p>
             <p>
-              <b>Make a choice.</b> Act on what you discovered. Choose correctly the first time for three
-              stars. Your journal holds the history behind each story.
+              <b>Defend the journal.</b> Hold E to chain staff strikes. Press Space to jump, then strike to
+              slam. Shift dodges a red warning ring. F sends out your returning compass. On a boat or horse,
+              dodge becomes a boost.
             </p>
             <p>
-              Move on or play the bonus puzzle. This browser saves each completed activity and your best
-              stars.
+              <b>Use the evidence.</b> Listen to witnesses. At a fork, walk to a banner and confirm. Find
+              spinning compasses for notes and health. A wrong find or route costs a star. Every objective
+              saves automatically.
             </p>
             <p class="keys">
-              Use the arrow keys or WASD to move, Enter or Space to choose, Esc to pause and M for sound.
+              Esc pauses. M toggles sound. The ink creatures and time travel are imaginary. The journal links
+              to the history.
             </p>
           </div>
           <button class="plate gold" data-do="close-help">Got it</button>
