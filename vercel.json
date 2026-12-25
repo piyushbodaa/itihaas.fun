@@ -18,11 +18,11 @@
       "headers": [{ "key": "Cache-Control", "value": "public, max-age=31536000, immutable" }]
     },
     {
-      "source": "/(film|score|scenes|stills|preview)/(.*)",
+      "source": "/(film|score|scenes|stills|preview|thumbs)/(.*)",
       "headers": [{ "key": "Cache-Control", "value": "public, max-age=604800" }]
     },
     {
-      "source": "/(trailer\\.mp4|journey\\.webp|icon\\.svg)",
+      "source": "/(trailer\\.mp4|journey\\.webp|corner\\.svg|icon\\.svg)",
       "headers": [{ "key": "Cache-Control", "value": "public, max-age=604800" }]
     }
   ]

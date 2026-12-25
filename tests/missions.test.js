@@ -279,3 +279,19 @@ test('the keeper specialty survives one more blow than other roles', () => {
   assert.equal(blows('scout'), 4)
   assert.equal(blows('keeper'), 5)
 })
+
+test('corrupted rejection flags cannot make the right answer unreachable on resume', () => {
+  for (const s of stories) {
+    for (const leg of layout(s.art).steps.filter((l) => ['choose', 'recover'].includes(l.verb))) {
+      const run = { ...fresh(), leg: leg.index, rejected: 7 }
+      resumeMission(s, run)
+      const w = new Expedition(s, run)
+      const correct = w.points.find((p) => p.correct || (leg.verb === 'recover' && p.model === leg.correct))
+      assert.deepEqual(
+        w.points.filter((p) => !p.rejected),
+        [correct],
+      )
+      assert.equal(w.target, correct)
+    }
+  }
+})

@@ -155,6 +155,7 @@ export function view(field, w, reduced) {
     height = 0,
     quality = gfx.basic ? 0.65 : 1,
     frames = 0,
+    smooth = 0,
     lag = 0
   function fit() {
     const a = field.clientWidth,
@@ -304,8 +305,12 @@ export function view(field, w, reduced) {
     if (!gfx.basic && frames++ > 20) {
       lag += dt
       if (frames >= 95) {
-        if (lag > 2.68 && quality > 0.65) {
-          quality = Math.max(0.64, quality - 0.16)
+        // Recover detail after an expensive scene or a brief stall. Several
+        // smooth windows are needed before raising the resolution again.
+        smooth = lag < 1.55 ? smooth + 1 : 0
+        if ((lag > 2.68 && quality > 0.65) || (quality < 1 && smooth >= 3)) {
+          quality = clamp(quality + (lag > 2.68 ? -0.16 : 0.08), 0.64, 1)
+          smooth = 0
           width = 0
         }
         lag = 0
@@ -320,6 +325,7 @@ export function view(field, w, reduced) {
     project,
     lost: () => gfx.getContext().isContextLost(),
     destroy() {
+      scene.traverse((node) => node.shadow?.dispose())
       release(scene, true)
       Object.values(mats).forEach((m) => m.dispose())
       particle.dispose()
