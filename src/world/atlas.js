@@ -49,7 +49,7 @@ export function atlas(root, w) {
     unit = Math.min(W / 22, H / 25)
     px = center(w.map.id, w.p.z)
     playerY = H * (W < H ? 0.61 : 0.67)
-    terrain(b, w, W, H, unit, px, playerY)
+    terrain.draw(b, w, W, H, unit, px, playerY)
     const dot = (t, c, r, label, below = false, outline = '#ffda8b') => {
       const { x, y } = project(t)
       const radius = unit * r
@@ -171,7 +171,9 @@ export function atlas(root, w) {
     },
     event() {},
     destroy() {
+      terrain.destroy()
       canvas.remove()
+      canvas.width = 0
     },
   }
 }

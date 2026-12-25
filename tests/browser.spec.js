@@ -77,8 +77,9 @@ async function perform(page, s) {
       get('.skip').click()
       while (!get('.vista')) await new Promise((r) => setTimeout(r, 20))
       window.advance()
-      const renderer = get('.vista')?.hasAttribute('data-engine') ? 'webgl' : 'canvas'
-      const gl = renderer === 'webgl' && get('.vista').getContext('webgl2')
+      const canvas = get('.vista')
+      const renderer = canvas.hasAttribute('data-engine') ? 'webgl' : 'canvas'
+      const gl = renderer === 'webgl' && canvas.getContext('webgl2')
       const sample = new Uint8Array(4)
       if (gl) {
         gl.readPixels(
@@ -93,7 +94,15 @@ async function perform(page, s) {
         if (!sample.slice(0, 3).some(Boolean)) throw new Error('No colour at the centre of the opening frame')
       }
       const tasks = new Set()
-      for (const buttons of frames) {
+      for (const [index, buttons] of frames.entries()) {
+        // Sample the last playable frame before the results screen releases the map.
+        if (!gl && index === frames.length - 1) {
+          const ctx = canvas.getContext('2d')
+          if (ctx.isContextLost?.()) throw new Error('Lost the overhead context in ' + id)
+          const pixel = ctx.getImageData(canvas.width >> 1, canvas.height >> 1, 1, 1)
+          if (!pixel.data.slice(0, 3).some(Boolean))
+            throw new Error('No colour in the overhead view of ' + id)
+        }
         tasks.add(get('#field').dataset.verb)
         window.advance(buttons)
       }

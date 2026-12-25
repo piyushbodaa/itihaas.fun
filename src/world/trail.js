@@ -4,6 +4,7 @@ import { center, seed } from './expedition.js'
 // exposed terrain. Every row has its own seed so the trail matches going back.
 export function trail(map) {
   const cache = new Map()
+  const spare = []
   let lastSize
   function paint(canvas, scale, row, water, town) {
     const b = canvas.getContext('2d', { alpha: false })
@@ -17,8 +18,7 @@ export function trail(map) {
       b.ellipse(x, y, rx, ry, angle, 0, 2 * Math.PI)
       b.fill()
     }
-    b.scale(scale, scale)
-    b.translate(span / 2, row + 16)
+    b.setTransform(scale, 0, 0, scale, canvas.width / 2, scale * (row + 16))
     b.fillStyle = town ? '#493832' : '#103b37'
     b.fillRect(-span / 2, -row - 17, span, 18)
     b.beginPath()
@@ -61,7 +61,8 @@ export function trail(map) {
         for (const side of [-1, 1]) {
           for (let n = 0; n < 6; n++) {
             const dx = x + side * (6.7 + r() * 3)
-            ellipse(dx, -z + r(), r() * 0.24, r() * 0.08, '#b4a854', r() * 3)
+            // Very thin rotated flecks can cause a GPU context reset on the town trail.
+            ellipse(dx, -z + r(), 0.02 + r() * 0.22, 0.02 + r() * 0.06, '#b4a854', r() * 3)
           }
         }
       }
@@ -96,27 +97,28 @@ export function trail(map) {
     b.fillStyle = sun
     b.fillRect(-span / 2, -row - 17, span, 18)
   }
-  return function draw(ctx, w, width, height, unit, px, playerY) {
+  function draw(ctx, w, width, height, unit, px, playerY) {
     const tile = Math.max(1, Math.round(unit * 16))
-    const size = [width, tile, w.act.scene, w.verb === 'sail'].join('-')
-    if (size !== lastSize) {
-      cache.clear()
-      lastSize = size
-    }
+    const span = Math.ceil(width + unit * 12)
+    const water = w.verb === 'sail'
+    const town = ['city', 'town', 'palace', 'brick', 'fort'].includes(w.act.scene)
+    const size = [span, tile, water, town].join('-')
     const start = Math.floor((w.p.z - (height - playerY) / unit) / 16) * 16
     const end = w.p.z + playerY / unit
+    // Reuse the same few drawing surfaces as the camera moves along the route.
+    for (const [z, strip] of cache) {
+      if (size !== lastSize || z < start - 16 || z > end + 16) {
+        cache.delete(z)
+        spare.push(strip)
+      }
+    }
+    lastSize = size
     for (let z = start; z <= end; z += 16) {
       if (!cache.has(z)) {
-        const strip = document.createElement('canvas')
-        strip.width = Math.ceil(width + unit * 12)
-        strip.height = tile
-        paint(
-          strip,
-          tile / 16,
-          z,
-          w.verb === 'sail',
-          ['city', 'town', 'palace', 'brick', 'fort'].includes(w.act.scene),
-        )
+        const strip = spare.pop() || document.createElement('canvas')
+        if (strip.width !== span) strip.width = span
+        if (strip.height !== tile) strip.height = tile
+        paint(strip, tile / 16, z, water, town)
         cache.set(z, strip)
       }
       const strip = cache.get(z)
@@ -124,6 +126,11 @@ export function trail(map) {
       const bottom = Math.round(playerY - (z - w.p.z) * unit)
       ctx.drawImage(strip, (width - strip.width) / 2 - px * unit, top, strip.width, bottom - top)
     }
-    for (const key of cache.keys()) if (key < start - 16 || key > end + 16) cache.delete(key)
   }
+  function destroy() {
+    for (const strip of [...cache.values(), ...spare]) strip.width = 0
+    cache.clear()
+    spare.length = 0
+  }
+  return { draw, destroy }
 }
