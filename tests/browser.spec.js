@@ -165,6 +165,7 @@ test('mobile stick, action button and dialogue work with touch events', async ({
   const errors = []
   page.on('pageerror', (e) => errors.push(e.message))
   await page.goto(baseURL)
+  const titleTools = await page.locator('#tools').boundingBox()
   await page.tap('#begin')
   await page.tap('.skip')
   const b = await page.locator('.stick').boundingBox()
@@ -184,6 +185,7 @@ test('mobile stick, action button and dialogue work with touch events', async ({
   await expect(page.locator('.objective h3')).toContainText('Track')
   await page.tap('#pause')
   await page.tap('#paused [data-do=home]')
+  expect(await page.locator('#tools').boundingBox()).toEqual(titleTools)
   await page.tap('#select')
   await page.tap('[data-grade="12"]')
   await page.tap('[data-id="lehs3-12"]')
@@ -715,6 +717,35 @@ test('ratings count retries, and the finale belongs to the run that completes th
   }
 })
 
+test('a warning survives the results transition when storage first fails on completion', async ({ page }) => {
+  await rewind(page, true)
+  await page.evaluate((slot) => {
+    const write = Storage.prototype.setItem
+    Storage.prototype.setItem = function (key, value) {
+      if (key === slot && Object.keys(JSON.parse(value).stars).length)
+        throw new DOMException('full', 'QuotaExceededError')
+      return write.call(this, key, value)
+    }
+  }, saveKey)
+  await perform(page, stories[0])
+  await expect(page.locator('#notice')).toContainText('Storage unavailable')
+  await expect(page.locator('#save-warning')).toBeVisible()
+  expect((await data(page)).stars).toEqual({})
+  await page.evaluate(() => document.querySelector('#over [data-do=home]').click())
+  await expect(page.locator('#journey-progress')).toContainText('1 / 46')
+})
+
+test('Tab stays inside the paused menu after a backdrop click', async ({ page }) => {
+  await page.click('[data-do=trailer]')
+  await page.click('#pause')
+  await page.mouse.click(2, 2)
+  await page.keyboard.press('Shift+Tab')
+  await expect(page.locator('#paused [data-do=home]')).toBeFocused()
+  await page.mouse.click(2, 2)
+  await page.keyboard.press('Tab')
+  await expect(page.locator('#paused [data-do=resume]')).toBeFocused()
+})
+
 test('answer cards and actions keep clear of each other on touch screens', async ({ browser, baseURL }) => {
   for (const [width, height] of [
     [360, 640],
@@ -750,7 +781,8 @@ test('answer cards and actions keep clear of each other on touch screens', async
 test('a gamepad can start, pause and resume, and a wrong mission link says so', async ({ page }) => {
   await page.addInitScript(() => {
     window.pad = { axes: [0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false })) }
-    navigator.getGamepads = () => [window.pad]
+    // Some WebViews expose an array-like list with empty slots and no Array methods.
+    navigator.getGamepads = () => ({ 0: null, 1: window.pad, length: 2 })
   })
   const press = async (i) => {
     await page.evaluate((i) => (window.pad.buttons[i].pressed = true), i)
@@ -789,6 +821,118 @@ test('a gamepad can start, pause and resume, and a wrong mission link says so', 
 })
 
 // Navigation, storage and media regressions from the live site review.
+test('focused dialogue ignores early Enter and Space presses, then accepts either key', async ({ page }) => {
+  await rewind(page, true)
+  for (const key of ['Enter', 'Space', 'NumpadEnter']) {
+    await page.evaluate((key) => {
+      const run = { found: 0, leg: 1, misses: 0, watched: true, speech: true }
+      localStorage.setItem(key, JSON.stringify({ current: 'fees1-4', runs: { 'fees1-4': run } }))
+    }, saveKey)
+    await page.reload()
+    await page.focus('#begin')
+    await page.keyboard.press('Enter')
+    await expect(page.locator('.vista')).toBeAttached()
+    await page.evaluate(() => window.advance())
+    const button = page.locator('.exchange button')
+    await expect(button).toBeFocused()
+    await page.keyboard.press(key)
+    await page.evaluate(() => window.advance())
+    await expect(button).toBeVisible()
+    await page.evaluate(() => {
+      for (let i = 0; i < 6; i++) window.advance()
+    })
+    await page.keyboard.press(key)
+    await page.evaluate(() => window.advance())
+    await expect(button).toBeHidden()
+  }
+})
+
+test('chapter thumbnails preserve the source aspect ratio and match their markup', async ({ page }) => {
+  await page.click('#select')
+  const cover = page.locator('[data-id="fees1-4"] img')
+  const sizes = await cover.evaluate(async (img) => {
+    const original = new Image()
+    original.src = '/scenes/1.webp'
+    await Promise.all([img.decode(), original.decode()])
+    return {
+      height: img.naturalHeight,
+      expected: Math.round((img.naturalWidth * original.naturalHeight) / original.naturalWidth),
+      declared: Number(img.getAttribute('height')),
+    }
+  })
+  expect(sizes.height).toBe(sizes.expected)
+  expect(sizes.declared).toBe(sizes.height)
+})
+
+test('another tab updates the chapter picker while notes or sources are open', async ({ page, context }) => {
+  const other = await context.newPage()
+  await other.goto('/')
+  const setStars = (stars) =>
+    other.evaluate(([key, stars]) => localStorage.setItem(key, JSON.stringify({ stars })), [saveKey, stars])
+  await page.setViewportSize({ width: 360, height: 640 })
+  await page.click('#select')
+  await page.click('[data-grade="12"]')
+  await page.click('#popup [data-do=sources]')
+  await setStars({ 'lehs3-12': 1 })
+  await expect(page.locator('#journey-progress')).toContainText('1 / 46')
+  await page.click('#popup [data-do=back]')
+  await expect(page.locator('.bar[role=status]')).toContainText('1 / 12 complete')
+  const notes = page.locator('[data-notes="lehs3-12"]')
+  await notes.scrollIntoViewIfNeeded()
+  const position = await page.locator('.list').evaluate((el) => el.scrollTop)
+  await notes.click()
+  await setStars({ 'lehs3-12': 3, 'lehs3-11': 2 })
+  await expect(page.locator('#journey-progress')).toContainText('2 / 46')
+  await page.keyboard.press('Escape')
+  await expect(notes).toBeFocused()
+  await expect(page.locator('.list')).toHaveJSProperty('scrollTop', position)
+  await expect(page.locator('[data-id="lehs3-12"] .stars')).toHaveAttribute('aria-label', '3 out of 3 stars')
+  await expect(page.locator('.totals')).toContainText('2 of 46')
+})
+
+test('save warnings stay clear of the title controls and footer on small screens', async ({ page }) => {
+  await page.evaluate(
+    (key) => localStorage.setItem(key, JSON.stringify({ stars: { 'fees1-4': 3 } })),
+    saveKey,
+  )
+  await page.addInitScript(() => {
+    Storage.prototype.setItem = () => {
+      throw new DOMException('full', 'QuotaExceededError')
+    }
+  })
+  for (const mode of ['/?storage=full', '/?practice#seed=1']) {
+    await page.goto(mode)
+    await page.click('#begin')
+    await page.click('#pause')
+    await page.click('#paused [data-do=home]')
+    await expect(page.locator('#save-warning')).toBeVisible()
+    if (!mode.includes('#seed')) await expect(page.locator('#journey-progress')).toBeVisible()
+    for (const [width, height] of [
+      [320, 480],
+      [320, 568],
+      [390, 844],
+      [568, 320],
+      [844, 390],
+    ]) {
+      await page.setViewportSize({ width, height })
+      const overlaps = await page.evaluate(async () => {
+        await document.fonts.ready
+        const warning = document.querySelector('#save-warning').getBoundingClientRect()
+        return ['#title footer', '#tools', '.menu'].filter((selector) => {
+          const box = document.querySelector(selector).getBoundingClientRect()
+          return (
+            box.left < warning.right &&
+            warning.left < box.right &&
+            box.top < warning.bottom &&
+            warning.top < box.bottom
+          )
+        })
+      })
+      expect(overlaps, mode + ' ' + width + 'x' + height).toEqual([])
+    }
+  }
+})
+
 test('find a mission across classes, review restored notes and return to the same search', async ({
   page,
 }) => {

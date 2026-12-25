@@ -1,13 +1,22 @@
-import { defineConfig } from 'vite'
+import { join } from 'node:path'
+import { defineConfig, normalizePath } from 'vite'
 import { createCanvas, loadImage } from '@napi-rs/canvas'
 import { stories } from './src/stories.js'
 
-// Generate small chapter covers without changing the original paintings.
-async function cover(art) {
-  const canvas = createCanvas(336, 189)
+const scenes = new Map(
+  stories.map(({ art }) => [
+    '/' + art + '.webp',
+    normalizePath(join(import.meta.dirname, 'public', 'scenes', art + '.webp')),
+  ]),
+)
+
+// Leave cropping to object-fit so both wide cards and square phone covers can use the full scene.
+async function cover(file) {
+  const image = await loadImage(file)
+  const width = 336
+  const canvas = createCanvas(width, Math.round((width * image.height) / image.width))
   const ctx = canvas.getContext('2d')
   ctx.imageSmoothingQuality = 'high'
-  const image = await loadImage('public/scenes/' + art + '.webp')
   ctx.drawImage(image, 0, 0, canvas.width, canvas.height)
   return canvas.encode('webp', 68)
 }
@@ -17,22 +26,28 @@ export default defineConfig({
     {
       name: 'chapter-covers',
       configureServer(server) {
+        const cache = new Map()
+        server.watcher.on('all', (_, path) => cache.delete(normalizePath(path)))
         server.middlewares.use('/thumbs', async (request, response, next) => {
-          const chapter = stories.find(({ art }) => request.url === '/' + art + '.webp')
-          if (!chapter) return next()
+          const file = scenes.get(request.url.split('?')[0])
+          if (!file) return next()
           try {
-            const image = await cover(chapter.art)
+            if (!cache.has(file)) cache.set(file, cover(file))
+            const image = await cache.get(file)
             response.setHeader('Content-Type', 'image/webp')
             response.end(image)
           } catch (error) {
+            cache.delete(file)
             next(error)
           }
         })
       },
       async generateBundle() {
-        for (const { art } of stories) {
-          this.emitFile({ type: 'asset', fileName: 'thumbs/' + art + '.webp', source: await cover(art) })
-        }
+        await Promise.all(
+          Array.from(scenes, async ([path, file]) => {
+            this.emitFile({ type: 'asset', fileName: 'thumbs' + path, source: await cover(file) })
+          }),
+        )
       },
     },
   ],

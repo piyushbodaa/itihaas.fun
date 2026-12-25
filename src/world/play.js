@@ -566,6 +566,7 @@ export function playWorld(root, chapter, run, opts) {
       scoreAbort.abort()
       input.destroy()
       renderer.destroy()
+      root.className = ''
       root.innerHTML = ''
     },
   }

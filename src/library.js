@@ -77,7 +77,7 @@ export function browse(popup, initialGrade, data, stars) {
     const role = missions[s.art - 1].role
     return `<div class="chapter">
       <button data-id="${s.id}">
-        <img alt="" src="/thumbs/${s.art}.webp" width="336" height="189" loading="lazy" decoding="async">
+        <img alt="" src="/thumbs/${s.art}.webp" width="336" height="166" loading="lazy" decoding="async">
         <span class="row-title">
           <small>${searching ? 'Class ' + s.grade + ' · ' : ''}${unitLabel(s)}</small>
           <span>${s.title}</span>
@@ -131,5 +131,16 @@ export function browse(popup, initialGrade, data, stars) {
     }
   }
   render()
-  return render
+  // A save in another tab can change ratings and buttons, but should not move the reader.
+  return function refresh(position = list.scrollTop, focus = document.activeElement) {
+    const restore = list.contains(focus)
+    render()
+    list.scrollTop = position
+    if (restore) {
+      const { notes, id } = focus.dataset
+      const selector = notes ? `[data-notes="${notes}"]` : id ? `[data-id="${id}"]` : '.empty button'
+      focus = list.querySelector(selector)
+    }
+    if (focus !== document.activeElement) focus?.focus({ preventScroll: true })
+  }
 }

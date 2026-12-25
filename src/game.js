@@ -103,6 +103,7 @@ const ACTIONS = {
   journal: ['j'],
 }
 const keyBinding = (event) => {
+  if (event.key === 'Enter') return 'Enter' // includes the numeric keypad
   const key = event.key.toLowerCase()
   // Hindi and other non-Latin layouts type no a–z characters, so use the position of the key.
   if (/^Key[A-Z]$/.test(event.code) && !/^[\x20-\x7e]$/.test(key)) return event.code.at(-1).toLowerCase()
@@ -121,12 +122,11 @@ addEventListener('keydown', (event) => {
   if (event.key === 'Tab' && !popup.open && !['title', 'playing'].includes(state)) {
     const screen = document.querySelector('.screen.show')
     const tabs = [...screen.querySelectorAll('button, a, summary')].filter((el) => el.offsetParent)
-    if (event.shiftKey && event.target === tabs[0]) {
+    const edge = event.shiftKey ? tabs[0] : tabs.at(-1)
+    if (event.target === edge || !tabs.includes(event.target)) {
       event.preventDefault()
-      tabs.at(-1)?.focus()
-    } else if (!event.shiftKey && event.target === tabs.at(-1)) {
-      event.preventDefault()
-      tabs[0]?.focus()
+      const target = event.shiftKey ? tabs.at(-1) : tabs[0]
+      target?.focus()
     }
     return
   }
@@ -147,14 +147,12 @@ addEventListener('keydown', (event) => {
     return
   }
   if (event.key === 'Tab') _tabbed = true
+  const key = (event.repeat && _held.get(event.code)) || keyBinding(event)
+  // Even when Continue has focus, dialogue keys must pass through Expedition's reading delay.
   if (
-    ['Space', 'Enter'].includes(event.code) &&
+    ACTIONS.action.includes(key) &&
     event.target.closest?.('button,a,summary') &&
-    (!world ||
-      movie ||
-      state !== 'playing' ||
-      (_tabbed && event.target.closest('#tools,#hud')) ||
-      (event.target.matches(':focus-visible') && event.target.closest('.conversation')))
+    (!world || movie || state !== 'playing' || (_tabbed && event.target.closest('#tools,#hud')))
   )
     return
   if (
@@ -163,7 +161,6 @@ addEventListener('keydown', (event) => {
     ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(event.key)
   )
     return
-  const key = (event.repeat && _held.get(event.code)) || keyBinding(event)
   if (Object.values(ACTIONS).flat().includes(key)) {
     event.preventDefault()
     _tabbed = false
@@ -244,7 +241,8 @@ addEventListener('storage', (event) => {
   mergeSaves(data, stored, busy ? chapter?.id : null)
   if (!busy) data.current = stored.current
   if (state === 'title') show('title')
-  if (popup.open && popup.classList.contains('selector')) refreshLibrary?.()
+  if (popup.open && libraryPage) libraryPage.dirty = true
+  else if (popup.open && popup.classList.contains('selector')) refreshLibrary?.()
 })
 // A link can suggest a starting chapter without modifying progress on page load.
 const linked = new URLSearchParams(location.search).get('mission')
@@ -484,9 +482,7 @@ function finish() {
   pull()
   const first = !data.stars[chapter.id]
   closeStory(data, chapter)
-  save()
   clearScene()
-  tell('')
   const total = countDone(main)
   const complete = total === main.length
   const won = (finale = complete && first && !chapter.optional)
@@ -496,6 +492,8 @@ function finish() {
     title: won ? 'Journey complete' : quest.name,
     detail: won ? quest.ending + ' All 46 stories are back in Mira’s journal.' : quest.ending,
   })
+  // Entering the results clears notices from play. Report a failed save on the new screen.
+  save()
   $('stars').innerHTML = stars(stamp(report))
   $('over').scrollTop = 0
   $('over-best').textContent =
@@ -555,10 +553,11 @@ function dialog(label, html, cls = '') {
 
 function backToChapters() {
   if (!libraryPage) return
-  const { children, position, focus } = libraryPage
+  const { children, position, focus, dirty } = libraryPage
   libraryPage = null
   popup.className = 'panel selector'
   popup.replaceChildren(...children)
+  if (dirty) return refreshLibrary(position, focus)
   popup.querySelector('.list').scrollTop = position
   focus?.focus({ preventScroll: true })
 }

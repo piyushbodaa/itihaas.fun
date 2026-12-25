@@ -3,9 +3,11 @@ let blocked = false
 export function gamepad() {
   if (blocked) return null
   try {
-    return navigator.getGamepads?.().find(Boolean)
+    const pads = navigator.getGamepads?.()
+    if (!pads) return null
+    for (let i = 0; i < pads.length; i++) if (pads[i]) return pads[i]
   } catch (error) {
-    blocked = error.name === 'SecurityError'
-    return null
+    blocked = error?.name === 'SecurityError'
   }
+  return null
 }

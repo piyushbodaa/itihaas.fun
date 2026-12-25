@@ -1025,6 +1025,8 @@ input:focus-visible {
 #save-warning {
   position: fixed;
   z-index: 4;
+  width: max-content;
+  max-width: 90vw;
   bottom: max(5px, env(safe-area-inset-bottom));
   left: 50%;
   transform: translateX(-50%);
@@ -1032,12 +1034,36 @@ input:focus-visible {
   text-align: center;
   background: #031e23ee;
   color: #ffdc9f;
+  text-wrap: balance;
   padding: 4px 12px;
   border-radius: 6px;
   pointer-events: none;
 }
 body:is([data-view='playing'], [data-view='help']) #save-warning {
   display: none;
+}
+/* Keep the title footer free for progress and links. Fit beside the two toolbar buttons on phones. */
+body[data-view='title'] #save-warning {
+  bottom: auto;
+  top: max(24px, env(safe-area-inset-top));
+  left: 7vw;
+  transform: none;
+  max-width: calc(86vw - 100px);
+  min-height: 42px;
+  display: grid;
+  place-items: center;
+  line-height: 1.2;
+  padding-inline: 8px;
+  border: 1px solid var(--hair);
+}
+@media (orientation: landscape) {
+  body[data-view='title'] #save-warning {
+    left: auto;
+    right: max(4.7vw, 32px, env(safe-area-inset-right));
+    top: calc(max(20px, env(safe-area-inset-top), 1.6vw + 2vh) + 56px);
+    max-width: 38vw;
+    min-height: 0;
+  }
 }
 #paused .quiet {
   margin: 0 12px;

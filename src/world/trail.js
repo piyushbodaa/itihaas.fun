@@ -6,8 +6,7 @@ export function trail(map) {
   const cache = new Map()
   let lastSize
   function paint(canvas, scale, row, water, town) {
-    // These static tiles are frequently copied to the visible canvas.
-    const b = canvas.getContext('2d', { alpha: false, willReadFrequently: true })
+    const b = canvas.getContext('2d', { alpha: false })
     const span = canvas.width / scale
     const lane = (z) => center(map.id, z)
     const ground = water ? '#247b88' : town ? '#b8764b' : '#ab7746'

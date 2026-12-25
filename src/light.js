@@ -49,6 +49,7 @@ export function buildLights(random) {
     last = now
     canvas.hidden = false
     const { width, height } = canvas
+    if (!width || !height) return
     ctx.clearRect(0, 0, width, height)
     if (title) {
       for (const s of sparks) {
