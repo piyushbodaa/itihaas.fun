@@ -769,3 +769,68 @@
     text-overflow: ellipsis;
   }
 }
+
+/* Respect cutouts and the home indicator on edge-to-edge phone displays. */
+@media (orientation: portrait) {
+  #game:has(.world) #hud,
+  #game:has(.world) ~ #tools {
+    top: max(14px, env(safe-area-inset-top));
+  }
+  .world .objective {
+    top: calc(max(14px, env(safe-area-inset-top)) + 54px);
+  }
+  .world .guide-key {
+    bottom: max(8px, env(safe-area-inset-bottom));
+  }
+}
+@media (max-height: 580px) and (orientation: landscape) {
+  #game:has(.world) #hud,
+  .world .objective {
+    left: max(14px, env(safe-area-inset-left));
+  }
+  #game:has(.world) ~ #tools,
+  .world .abilities,
+  .radar {
+    right: max(16px, env(safe-area-inset-right));
+  }
+  .world .vitals,
+  .world.touch .vitals,
+  .world.touch .stick {
+    left: max(26px, env(safe-area-inset-left));
+  }
+  .world .guide-key {
+    bottom: max(6px, env(safe-area-inset-bottom));
+  }
+  .world.brisk .objective p {
+    display: none;
+  }
+}
+@media (max-width: 700px) and (orientation: portrait) and (max-height: 590px) {
+  .world .objective p,
+  .world .radar {
+    display: none;
+  }
+  .world .vitals,
+  .world.touch .vitals {
+    bottom: 145px;
+  }
+  .world.touch .stick {
+    width: 86px;
+  }
+  .world .abilities {
+    grid-template-columns: repeat(2, 50px);
+    grid-template-rows: repeat(2, 66px);
+    gap: 8px 14px;
+  }
+  .world [data-control] > span,
+  .world [data-control='use'] > span {
+    width: 44px;
+  }
+  .world .fork {
+    bottom: 200px;
+  }
+  .world .fork > div {
+    font-size: 14px;
+    min-height: 60px;
+  }
+}

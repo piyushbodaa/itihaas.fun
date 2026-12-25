@@ -18,7 +18,11 @@ Mira opens her grandmother’s journal and finds every page blank. In a rock she
 - As a [hill fort courier](https://itihaas.fun/?mission=hees1-3), slip past sentries, ride through Panipat and defend the Maratha dispatches against an ink guardian.
 - As a [Constituent Assembly clerk](https://itihaas.fun/?mission=lehs3-12), recover the proposals and debates that shaped the Constitution.
 
-**Begin Journey** follows book order. **Select Chapter** lets you jump straight into a role. The opening films have English captions, pause, replay and skip controls. If playback fails, advance through the illustrated story at your own pace.
+**Begin Journey** follows book order. In **Select Chapter**, pick a class or search across all classes by topic, place or role. Try “Panipat” or “Class 6 Chapter 4”. The book button on a completed chapter opens its field notes without starting a replay.
+
+Opening films have English captions. Pause, replay, skip or drag the timeline to a scene. With the timeline focused, the left and right arrows move five seconds at a time. If playback fails, advance through the illustrated story at your own pace.
+
+See the title screen on [desktop](docs/screenshots/title-desktop.jpg) and [phone](docs/screenshots/title-phone.jpg), or browse the chapter picker on [desktop](docs/screenshots/chapters-desktop.jpg) and [phone](docs/screenshots/chapters-phone.jpg).
 
 ## Controls
 
@@ -33,6 +37,8 @@ Mira opens her grandmother’s journal and finds every page blank. In a rock she
 | Pause, mute, help, journal | Esc, M, ?, J | Pause, speaker, journal |
 
 Follow the gold marker and the route map. Watch for red attack rings. The compass can stagger enemies, blind a watcher, uncover traces and strike distant gongs. Your role has one of six specialties. Open the journal to see yours, check the evidence and read the official chapter.
+
+Pause a mission and choose **Overhead view** to play from above. Choose **Switch to 3D** to return on a device with WebGL 2. Switching keeps your place, and the browser remembers your choice when storage is available.
 
 Each act has a spinning compass off the main path. It restores health and unlocks a note early. At a fork, walk up to a banner and confirm your decision. A wrong choice or find costs a star and gives a hint. You can retry a failed objective from its checkpoint.
 

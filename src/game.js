@@ -9,6 +9,8 @@ import { stories } from './stories.js'
 import { main, lookup, nextChapter, fresh, stamp, loadGame, mergeSaves, closeStory } from './campaign.js'
 import { grades, cbse, base, books, reading, unitLabel } from './sources.js'
 import { seal, icon } from './symbols.js'
+import { browse, collection } from './library.js'
+import { gamepad } from './pad.js'
 
 const NAME = 'itihaas'
 const PALETTE = themed({
@@ -37,7 +39,7 @@ function launchParam(name) {
 function themed(fallback) {
   let current = {}
   try {
-    current = JSON.parse(launchParam('palette') ?? '{}')
+    current = JSON.parse(launchParam('palette') ?? '{}') ?? {}
   } catch {}
   const palette = { ...fallback }
   for (const key of Object.keys(fallback)) {
@@ -63,16 +65,13 @@ const saved = {
     }
   },
   set(key, value) {
-    if (FIXED_SEED) return
+    if (FIXED_SEED) return false
     try {
       localStorage.setItem(`omarchy-game:${NAME}:${key}`, JSON.stringify(value))
-    } catch {}
-  },
-  remove(key) {
-    if (FIXED_SEED) return
-    try {
-      localStorage.removeItem(`omarchy-game:${NAME}:${key}`)
-    } catch {}
+      return true
+    } catch {
+      return false
+    }
   },
 }
 
@@ -118,23 +117,50 @@ const wasPressed = (action) => ACTIONS[action].some((key) => (_inStep ? _stepPre
 addEventListener('keydown', (event) => {
   _unlockSound()
   if (event.altKey || event.ctrlKey || event.metaKey) return
+  if (event.target instanceof HTMLInputElement && event.target.type === 'search') return
+  if (event.key === 'Tab' && !popup.open && !['title', 'playing'].includes(state)) {
+    const screen = document.querySelector('.screen.show')
+    const tabs = [...screen.querySelectorAll('button, a, summary')].filter((el) => el.offsetParent)
+    if (event.shiftKey && event.target === tabs[0]) {
+      event.preventDefault()
+      tabs.at(-1)?.focus()
+    } else if (!event.shiftKey && event.target === tabs.at(-1)) {
+      event.preventDefault()
+      tabs[0]?.focus()
+    }
+    return
+  }
+  if (state === 'help' && event.key.startsWith('Arrow')) return
   if (event.repeat && (event.code === 'Space' || event.key === 'Enter')) {
     event.preventDefault()
     return
   }
   if ($('popup').open) {
     _tabbed = false // after closing it, Space is a jump again
+    if (
+      !event.repeat &&
+      keyBinding(event) === 'j' &&
+      $('popup').classList.contains('notebook') &&
+      !libraryPage
+    )
+      popup.close()
     return
   }
   if (event.key === 'Tab') _tabbed = true
   if (
     ['Space', 'Enter'].includes(event.code) &&
-    event.target.closest('button,a') &&
+    event.target.closest?.('button,a,summary') &&
     (!world ||
       movie ||
       state !== 'playing' ||
       (_tabbed && event.target.closest('#tools,#hud')) ||
       (event.target.matches(':focus-visible') && event.target.closest('.conversation')))
+  )
+    return
+  if (
+    movie &&
+    event.target.matches?.('input[type=range]') &&
+    ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(event.key)
   )
     return
   const key = (event.repeat && _held.get(event.code)) || keyBinding(event)
@@ -159,7 +185,7 @@ addEventListener('blur', () => {
 
 // Short interaction cues. Browsers allow sound after a key press or click.
 let _audio = null,
-  _muted = saved.get('muted', false)
+  _muted = saved.get('muted', false) === true
 function _unlockSound() {
   try {
     if (_muted) return
@@ -185,21 +211,32 @@ const $ = (id) => document.getElementById(id)
 let state = 'title',
   score = 0
 let _helpFrom = 'title'
+let helpOrigin, libraryPage, refreshLibrary
 
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)')
 const popup = $('popup')
 const data = loadGame(saved.get('journey', null))
+let temporary = FIXED_SEED
 // Another tab may have saved since this one loaded. Only the chapter open here is ours to overwrite.
 const pull = () => {
+  if (temporary) return
   const stored = saved.get('journey', null)
   if (stored) mergeSaves(data, loadGame(stored), chapter?.id)
 }
 const save = () => {
   pull()
-  saved.set('journey', data)
+  temporary = !saved.set('journey', data)
+  const warning = $('save-warning')
+  if (temporary && !FIXED_SEED && warning.hidden)
+    tell('Storage unavailable. Progress will last only in this tab.')
+  warning.hidden = !temporary
+  warning.textContent = FIXED_SEED ? 'Practice · Progress won’t save' : 'Progress saves only in this tab'
+  $('save-info').textContent = temporary
+    ? warning.textContent
+    : 'Completed objectives save automatically in this browser.'
 }
 addEventListener('storage', (event) => {
-  if (event.key !== `omarchy-game:${NAME}:journey` || !event.newValue) return
+  if (temporary || event.key !== `omarchy-game:${NAME}:journey` || !event.newValue) return
   const stored = loadGame(saved.get('journey', null))
   // The trailer and the help screen on the title also set a state, but no chapter is being played.
   const at = state === 'help' ? _helpFrom : state
@@ -207,6 +244,7 @@ addEventListener('storage', (event) => {
   mergeSaves(data, stored, busy ? chapter?.id : null)
   if (!busy) data.current = stored.current
   if (state === 'title') show('title')
+  if (popup.open && popup.classList.contains('selector')) refreshLibrary?.()
 })
 // A link can suggest a starting chapter without modifying progress on page load.
 const linked = new URLSearchParams(location.search).get('mission')
@@ -221,7 +259,6 @@ let soundWasOn = !_muted
 let movie,
   world,
   quest,
-  film,
   report,
   finale = false,
   confirming = false,
@@ -239,6 +276,10 @@ const syncMovie = () => {
   } else world?.resume()
 }
 function clearMovie() {
+  if (movie) {
+    _held.clear()
+    _stepPressed.clear()
+  }
   movie?.destroy()
   movie = null
   trailer = false
@@ -249,14 +290,32 @@ function clearMovie() {
   $('hud').hidden = false
   $('journal').hidden = state !== 'playing'
 }
-// The 3D world is a separate download. It starts once the menu is up.
-let playWorld
-const loadWorld = () => import('./world/play.js').then((m) => (playWorld = m.playWorld))
+// Start downloading the game during the opening film, once a chapter is chosen.
+let playWorld, view3D, loadingWorld
+let overhead = saved.get('overhead', false) === true
+async function load3D() {
+  if (view3D) return
+  try {
+    view3D = (await import('./world/view.js')).view
+  } catch {
+    // The overhead renderer is part of the small, independent gameplay bundle.
+  }
+}
+function loadWorld() {
+  return (loadingWorld ??= Promise.all([import('./world/play.js'), overhead ? null : load3D()])
+    .then(([game]) => (playWorld = game.playWorld))
+    .catch((error) => {
+      loadingWorld = null
+      throw error
+    }))
+}
 function clearScene() {
   mount++
   world?.destroy()
   world = null
   clearMovie()
+  delete field.dataset.verb
+  delete field.dataset.distance
 }
 function syncAutoplayMute() {
   if (!_muted) {
@@ -268,7 +327,7 @@ let confetti
 
 function stars(n) {
   return (
-    '<span class="stars" aria-label="' +
+    '<span class="stars" role="img" aria-label="' +
     n +
     ' out of 3 stars">' +
     [1, 2, 3].map((i) => `<span class="${i <= n ? 'lit' : ''}">${icon('star')}</span>`).join('') +
@@ -315,7 +374,6 @@ function reset() {
   run = data.runs[chapter.id] ??= fresh()
   resumeMission(chapter, run)
   quest = quests[chapter.art - 1]
-  film = films[chapter.art - 1]
   backdrop.style.backgroundImage = 'url(' + image(chapter) + ')'
   $('chapter-info').innerHTML =
     `<div class="kicker">Class ${chapter.grade} · ${unitLabel(chapter)}</div><h2>${chapter.title}</h2>`
@@ -323,7 +381,10 @@ function reset() {
   save()
   // The first time a legacy chapter starts, introduce the new mission.
   if (run.watched === true) render()
-  else story()
+  else {
+    loadWorld().catch(() => {})
+    story()
+  }
 }
 
 function story(overlay = false) {
@@ -386,6 +447,7 @@ function noise(kind) {
 function render() {
   clearScene()
   if (!playWorld) {
+    $('journal').hidden = true
     const ticket = mount
     field.className = 'loading'
     field.innerHTML = '<p role="status">Loading the mission…</p>'
@@ -398,24 +460,22 @@ function render() {
       () => {
         if (ticket === mount)
           field.innerHTML =
-            '<div><p role="alert">The mission could not load. Check your connection.</p><button class="plate gold" data-do="reload">Try again</button></div>'
+            '<div><p role="alert">The mission could not load. Check your connection.</p><button class="plate gold" data-do="reload">Try again</button><button class="quiet" data-do="home">Main menu</button></div>'
       },
     )
     return
   }
-  score = run.found
   world = playWorld(field, chapter, run, {
-    save() {
-      score = run.found
-      save()
-    },
+    save,
     finish,
     sound,
     noise,
     muted: () => _muted,
     audio: () => _audio,
     reduced: reducedMotion.matches,
+    view: overhead ? null : view3D,
   })
+  $('journal').hidden = state !== 'playing'
 }
 
 function finish() {
@@ -430,7 +490,7 @@ function finish() {
   const total = countDone(main)
   const complete = total === main.length
   const won = (finale = complete && first && !chapter.optional)
-  const next = nextChapter(chapter)
+  const next = following()
   score = 3
   endRound(true, {
     title: won ? 'Journey complete' : quest.name,
@@ -458,69 +518,100 @@ function finish() {
   $('over').style.background = won
     ? 'linear-gradient(#00151860,#00151899),url(/scenes/48.webp) center/cover'
     : ''
-  if (next) new Image().src = image(next)
   confetti?.()
   ;[523, 659, 784, 1046].forEach((hz, i) => setTimeout(() => sound(hz, 0.8, 'sine', hz, 0.09), i * 115))
+}
+
+// Follow the same unfinished chapter as Continue Journey when playing out of order.
+// Replays after the campaign is complete still follow the book.
+function following() {
+  const target = lookup(data.current)
+  if (target) return target.art > chapter.art ? target : null
+  return nextChapter(chapter)
 }
 
 function dialog(label, html, cls = '') {
   _pressed.clear()
   _stepPressed.clear()
+  // Keep the actual picker, including its filter and scroll position, behind a reading.
+  if (popup.open && popup.classList.contains('selector')) {
+    libraryPage = {
+      children: [...popup.childNodes],
+      position: popup.querySelector('.list').scrollTop,
+      focus: document.activeElement,
+    }
+  } else libraryPage = null
+  const back = libraryPage
+    ? `<button class="circle" data-do="back" aria-label="Back to chapters">${icon('last')}</button>`
+    : ''
   popup.className = 'panel ' + cls
-  popup.innerHTML = `<div class="dialog-heading"><h2 id="popup-title">${label}</h2>
+  popup.innerHTML = `<div class="dialog-heading">${back}<h2 id="popup-title">${label}</h2>
     <button class="circle" aria-label="Close" data-do="close">${icon('close')}</button></div>${html}`
   if (!popup.open) popup.showModal()
+  else popup.querySelector('.circle').focus()
   syncMovie()
   popup.scrollTop = 0
 }
 
-function chapters(grade, focusGrade = false) {
-  const list = stories.filter((s) => s.grade === grade)
-  const compulsory = list.filter((s) => !s.optional)
-  dialog(
-    'Select chapter',
-    `
-    <div class="classes">${grades
-      .map(
-        (_, i) =>
-          `<button data-grade="${i + 6}" aria-label="Class ${i + 6}" aria-pressed="${grade === i + 6}"><span>Class </span>${i + 6}</button>`,
-      )
-      .join('')}</div>
-    <div class="bar"><h3>${grades[grade - 6]}</h3><span>${countDone(compulsory)} / ${compulsory.length} complete</span></div>
-    <div class="list">${list
-      .map(
-        (s) => `<button data-id="${s.id}">
-      <img alt="" src="${image(s)}" loading="lazy" />
-      <span class="row-title"><small>${unitLabel(s)} · ${missions[s.art - 1].role}${data.runs[s.id] ? ' · Resume' : ''}</small>${s.title}</span>
-      ${data.stars[s.id] ? stars(data.stars[s.id]) : icon('next')}</button>`,
-      )
-      .join('')}
+function backToChapters() {
+  if (!libraryPage) return
+  const { children, position, focus } = libraryPage
+  libraryPage = null
+  popup.className = 'panel selector'
+  popup.replaceChildren(...children)
+  popup.querySelector('.list').scrollTop = position
+  focus?.focus({ preventScroll: true })
+}
+
+function chapters(grade) {
+  dialog('Select chapter', collection(), 'selector')
+  refreshLibrary = browse(popup, grade, data, stars)
+}
+
+function notebook(s, earned, active = false) {
+  const notes = s.stops.filter((_, i) => earned(i))
+  return `<div class="journal-scene">
+      <img src="${image(s)}" alt="">
+      <div><p class="kicker">Class ${s.grade} · ${unitLabel(s)}</p><h3>${s.title}</h3></div>
     </div>
-    <div class="bar"><span>${countDone(main)} of ${main.length} chapters completed</span><button class="quiet" data-do="sources">${icon('book')} Sources</button></div>`,
-    'selector',
+    ${active && world ? world.notes() : ''}
+    <div class="records">
+      <h4>Field notes · ${notes.length} / 3</h4>
+      ${notes
+        .map(
+          (p) => `<details open>
+        <summary>${p.item}${p.date ? ' · ' + p.date : ''}</summary><p>${p.story}</p></details>`,
+        )
+        .join('')}
+      ${notes.length < 3 ? '<p>Complete an act to restore a note. Find its spinning compass to reveal the note early and restore health.</p>' : ''}
+      <details><summary>Opening story · ${quests[s.art - 1].name}</summary><p>${films[s.art - 1].lines.join(' ')}</p></details>
+    </div>
+    <p class="reading">${books[s.book]} · ${outside(reading(s), s.optional ? 'CBSE outline' : 'Official PDF')}</p>`
+}
+
+function readNotes(s) {
+  dialog(
+    'Field journal',
+    notebook(s, () => true),
+    'notebook',
   )
-  if (focusGrade) popup.querySelector(`[data-grade="${grade}"]`)?.focus()
+}
+
+function earned(i) {
+  return (
+    data.stars[chapter.id] ||
+    i < Math.max(run.found, run.legacy || 0) ||
+    run.relics & (1 << i) ||
+    world?.study === i
+  )
 }
 
 function journal() {
   dialog(
     'Field journal',
-    `
-    <p class="kicker">Class ${chapter.grade} · ${unitLabel(chapter)}</p>
-    <h3>${chapter.title}</h3>
-    ${world?.notes() || ''}<div class="note"><b>${quest.name}</b> · ${film.lines.join(' ')}</div>
-    <div class="records">${chapter.stops
-      .filter(
-        (_, i) => i < Math.max(run.found, run.legacy || 0) || run.relics & (1 << i) || world?.study === i,
-      )
-      .map(
-        (p) => `<details ${run.found === 3 ? '' : 'open'}>
-      <summary>${p.item}${p.date ? ' · ' + p.date : ''}</summary><p>${p.story}</p></details>`,
-      )
-      .join('')}</div>
-    <p>Find the spinning compass off the path in each act to reveal a field note early and restore health.</p>
-    <p>${books[chapter.book]} · ${outside(reading(chapter), chapter.optional ? 'CBSE outline' : 'Official PDF')}</p>
-    <div class="inline"><button class="quiet" data-do="help">${icon('help')} How to play</button><button class="quiet" data-do="close">Back to game ${icon('next')}</button></div>`,
+    notebook(chapter, earned, true) +
+      `<div class="inline"><button class="quiet" data-do="help">${icon('help')} How to play</button><button class="quiet" data-do="close">Back to game ${icon('next')}</button></div>`,
+    'notebook',
   )
 }
 
@@ -589,8 +680,8 @@ const actions = {
   next: () =>
     finale
       ? home()
-      : nextChapter(chapter)
-        ? begin(nextChapter(chapter))
+      : following()
+        ? begin(following())
         : countDone(main) === main.length
           ? home()
           : chapters(lookup(data.current)?.grade || 6),
@@ -598,8 +689,28 @@ const actions = {
   sources,
   home,
   journal,
+  back: backToChapters,
+  async view() {
+    if (!world || movie) return
+    const next = !world.flat
+    const current = world
+    if (!next && !view3D) {
+      $('pause-detail').textContent = 'Loading 3D…'
+      await load3D()
+      if (current !== world || state !== 'paused' || movie) return
+    }
+    if (world.setView(next, view3D)) {
+      overhead = next
+      saved.set('overhead', next)
+      show('playing')
+    } else $('pause-detail').textContent = '3D is unavailable here. You can keep playing overhead.'
+  },
   restart() {
-    if (state === 'paused' && !confirming && (run.leg > 0 || run.relics)) {
+    if (
+      state === 'paused' &&
+      !confirming &&
+      (run.leg > 0 || run.relics || run.legacy || run.fails || run.misses)
+    ) {
       confirming = true
       $('restart').textContent = 'Erase and restart'
       $('pause-detail').textContent = 'This erases your checkpoint and field notes in this chapter.'
@@ -627,11 +738,22 @@ const actions = {
   },
   close: () => popup.close(),
   help() {
+    helpOrigin = { trigger: document.activeElement, journal: popup.open, top: popup.scrollTop }
     if (popup.open) popup.close()
     _helpFrom = state
     show('help')
   },
-  'close-help': () => show(_helpFrom),
+  'close-help'() {
+    const origin = helpOrigin
+    helpOrigin = null
+    show(_helpFrom)
+    if (origin?.journal) {
+      popup.showModal()
+      popup.scrollTop = origin.top
+      syncMovie()
+    }
+    origin?.trigger?.focus({ preventScroll: true })
+  },
 }
 
 function build() {
@@ -639,19 +761,29 @@ function build() {
   document.querySelectorAll('[data-seal]').forEach((el) => (el.innerHTML = seal()))
   refreshSound()
   document.addEventListener('fullscreenchange', fullIcon)
-  popup.addEventListener('close', syncMovie)
+  popup.addEventListener('cancel', (event) => {
+    if (!libraryPage) return
+    event.preventDefault()
+    backToChapters()
+  })
+  popup.addEventListener('close', () => {
+    if (!popup.open) libraryPage = refreshLibrary = null
+    syncMovie()
+  })
   document.addEventListener('visibilitychange', syncMovie)
   document.addEventListener('pointerdown', _unlockSound)
   document.addEventListener('click', (e) => {
     const node = e.target.closest('button')
     if (!node) return
-    const { do: action, id, grade } = node.dataset
+    const { do: action, id, notes } = node.dataset
     if (action) actions[action]()
-    else if (id) begin(lookup(id))
-    else if (grade) chapters(Number(grade), true)
+    else if (id) {
+      if (world && chapter.id === id) popup.close()
+      else begin(lookup(id))
+    } else if (notes) readNotes(lookup(notes))
   })
   $('help').addEventListener('click', (e) => {
-    if (e.target === $('help')) actions['close-help']()
+    if (e.target === $('help') || e.target.closest('#dismiss-help')) actions['close-help']()
   })
   popup.addEventListener('click', (e) => {
     const r = popup.getBoundingClientRect()
@@ -697,8 +829,11 @@ function update() {
 // Returns true when it used the press, so the same press is not also a move.
 const padHeld = []
 function padMenu() {
-  const pad = [...(navigator.getGamepads?.() || [])].find(Boolean)
-  if (!pad) return
+  const pad = gamepad()
+  if (!pad) {
+    if (padHeld.length) padHeld.length = 0
+    return
+  }
   const fresh = new Set()
   pad.buttons.forEach((b, i) => {
     if (b.pressed && !padHeld[i]) fresh.add(i)
@@ -724,13 +859,13 @@ function padMenu() {
   }
   if (state === 'playing' && world && !movie && !popup.open) return
   if (fresh.has(1)) {
-    if (popup.open) return (popup.close(), true)
-    if (state === 'help') return (show(_helpFrom), true)
+    if (popup.open) return (libraryPage ? backToChapters() : popup.close(), true)
+    if (state === 'help') return (actions['close-help'](), true)
     if (state === 'paused') return (show('playing'), true)
   }
   const scope = popup.open ? popup : document.querySelector('.screen.show') || (movie ? $('game') : field) // the field holds Try again
   if (!scope) return
-  const buttons = [...scope.querySelectorAll('button')].filter((b) => b.offsetParent)
+  const buttons = [...scope.querySelectorAll('button,summary')].filter((b) => b.offsetParent)
   const at = buttons.indexOf(document.activeElement)
   const step = fresh.has(13) || fresh.has(15) ? 1 : fresh.has(12) || fresh.has(14) ? -1 : 0
   if (step) buttons[at < 0 ? 0 : (at + step + buttons.length) % buttons.length]?.focus({ focusVisible: true })
@@ -768,21 +903,35 @@ function show(next) {
   $('game').hidden = !playing && next !== 'paused'
   $('game').inert = !playing
   $('pause').hidden = !playing
-  $('journal').hidden = !playing || !!movie
+  $('journal').hidden = !playing || !!movie || !world
   confirming = false
   $('restart').textContent = 'Restart chapter'
   $('restart').hidden = trailer
-  $('replay-story').hidden = !!movie
+  $('replay-story').hidden = !!movie || !world
+  const view = $('change-view')
+  view.hidden = next !== 'paused' || !world || !!movie
+  if (!view.hidden) view.innerHTML = icon('layers') + (world.flat ? 'Switch to 3D' : 'Overhead view')
   syncMovie()
   $('full').hidden = playing || !document.fullscreenEnabled
   $('tools').hidden = !playing && next !== 'title'
   document.body.dataset.view = next
   if (next === 'title') {
     backdrop.removeAttribute('style')
-    $('invitation').hidden = !invitation && !badLink
+    const target = invitation || lookup(data.current)
+    $('invitation').hidden = !target && !badLink
+    $('premise').hidden = !$('invitation').hidden
+    const progress = $('journey-progress')
+    const complete = countDone(main)
+    progress.hidden = !complete
+    progress.innerHTML = icon('star') + complete + ' / ' + main.length
+    progress.setAttribute(
+      'aria-label',
+      complete + ' of ' + main.length + ' chapters completed. Select chapter',
+    )
     if (badLink) $('invitation').textContent = 'Mission not found. Please select a chapter.'
-    if (invitation)
-      $('invitation').textContent = 'Class ' + invitation.grade + ' · ' + missions[invitation.art - 1].role
+    else if (target)
+      $('invitation').innerHTML =
+        `<span class="kicker">Class ${target.grade} · ${missions[target.art - 1].role}</span>${target.title}`
     $('begin-label').textContent = invitation
       ? data.runs[invitation.id]
         ? 'Resume mission'
@@ -796,16 +945,17 @@ function show(next) {
   if (next !== 'playing') tell('')
 
   if (next === 'paused') $('pause-detail').textContent = trailer ? 'Gameplay trailer' : chapter.title
-  if (next === 'help') $('help').scrollTop = 0
 
   for (const id of ['title', 'paused', 'over', 'help'])
     $(id).classList.toggle('show', id === next || (id === 'over' && next === 'won'))
 
   if (next === 'paused' || next === 'help' || next === 'over' || next === 'won') {
     const activeScreen = $(next === 'won' ? 'over' : next)
-    activeScreen.querySelector('.plate.gold:not([hidden]), button:not([hidden])')?.focus({
-      preventScroll: true,
-    })
+    activeScreen.scrollTop = 0
+    const primary = activeScreen.querySelector('.plate.gold:not([hidden])')
+    const initial =
+      next === 'help' && activeScreen.scrollHeight > activeScreen.clientHeight ? $('dismiss-help') : primary
+    initial?.focus({ preventScroll: true })
   }
 }
 
@@ -841,10 +991,9 @@ function frame(now) {
     saved.set('muted', _muted)
   }
   if (state === 'help') {
-    if (wasPressed('pause') || wasPressed('action') || wasPressed('help')) show(_helpFrom)
+    if (wasPressed('pause') || wasPressed('action') || wasPressed('help')) actions['close-help']()
   } else if (wasPressed('help')) {
-    _helpFrom = state
-    show('help')
+    actions.help()
   } else if (
     (state === 'title' || state === 'over' || state === 'won') &&
     wasPressed('pause') &&
@@ -882,11 +1031,16 @@ function frame(now) {
   _pressed.clear()
   if (state === 'playing' && !popup.open && !document.hidden && !movie) world?.draw(dt)
   if (soundWasOn === _muted) refreshSound()
-  if (state === 'playing' && $('score').textContent !== String(score)) $('score').textContent = String(score)
+  if (state === 'playing' && world && !movie) {
+    score = Number(!!earned(0)) + Number(!!earned(1)) + Number(!!earned(2))
+    if ($('score').textContent !== String(score)) $('score').textContent = String(score)
+    const label = 'Open journal · ' + score + ' of 3 field notes'
+    if ($('journal').ariaLabel !== label) $('journal').setAttribute('aria-label', label)
+  }
   requestAnimationFrame(frame)
 }
 
 build()
+if (FIXED_SEED) $('save-info').textContent = 'Practice mode. Progress will last only in this tab.'
 show('title')
-addEventListener('load', () => setTimeout(() => loadWorld().catch(() => {}), 200))
 requestAnimationFrame(frame)

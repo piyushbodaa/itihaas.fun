@@ -1,8 +1,8 @@
 import { radar } from './radar.js'
 import { models } from './evidence.js'
 import { Expedition, battle, clamp, distance, talents } from './expedition.js'
-import { view } from './view.js'
 import { icon, seal } from '../symbols.js'
+import { gamepad } from '../pad.js'
 import { atlas } from './atlas.js'
 import './play.css'
 
@@ -78,20 +78,22 @@ function controls(root) {
   }
   // A button still held from a menu is not a new action.
   const lastPad = []
-  const gamepad = () => [...(navigator.getGamepads?.() || [])].find(Boolean)
   function reset() {
     action = stick = look = null
+    tilt = yaw = 0
     held.clear()
     presses.clear()
     x = z = 0
     knob.style.transform = ''
+    lastPad.length = 0
     gamepad()?.buttons.forEach((b, i) => (lastPad[i] = b.pressed))
   }
   const abort = new AbortController(),
     options = { signal: abort.signal }
   root.addEventListener('pointerdown', down, options)
   root.addEventListener('pointermove', move, options)
-  for (const k of ['pointercancel', 'pointerup']) root.addEventListener(k, release, options)
+  for (const k of ['pointercancel', 'pointerup', 'lostpointercapture'])
+    root.addEventListener(k, release, options)
   root.addEventListener('contextmenu', (e) => e.preventDefault(), options)
   window.addEventListener('blur', reset, options)
   reset()
@@ -106,7 +108,7 @@ function controls(root) {
     get tilt() {
       return tilt
     },
-    read(dt, keys) {
+    read(dt, keys, flat) {
       const pad = gamepad()
       let side = x + keys.x,
         forward = z + keys.z
@@ -118,8 +120,9 @@ function controls(root) {
           if (down && !lastPad[i]) presses.add(k)
           lastPad[i] = down
         })
-      }
-      if (!look) {
+      } else lastPad.length = 0
+      if (flat) tilt = yaw = 0
+      else if (!look) {
         yaw *= Math.exp(-dt * 3.75)
         tilt *= Math.exp(-dt * 3.75)
       }
@@ -174,6 +177,7 @@ function soundtrack(signal, audio) {
   for (const key of ['hills', 'shades']) {
     if (!music[key]) {
       const a = (music[key] = new Audio('/score/' + key + '.mp3'))
+      a.preload = 'none'
       a.loop = true
       a.level = 0
     }
@@ -234,10 +238,10 @@ export function playWorld(root, chapter, run, opts) {
   root.className = 'world' + (matchMedia('(pointer:coarse)').matches ? ' touch' : '')
   root.innerHTML = `
     <div class="rim"></div>
-    <div class="objective">
+    <div class="objective" aria-live="polite">
       <div class="actline"><b></b><i></i><span></span></div>
       <h3></h3><p></p>
-      <div class="progress-line"></div>
+      <div class="progress-line" aria-live="off"></div>
     </div>
     <canvas class="radar" width="256" height="256" aria-label="Route map"></canvas>
     <div class="brief" aria-live="polite"></div>
@@ -253,7 +257,7 @@ export function playWorld(root, chapter, run, opts) {
       ${button('cast', 'F', 'Cast', '<circle cx="12" cy="12" r="9"/><path d="m6 18 4-8 8-4-4 8z"/>')}
       ${button('use', 'E', 'Strike', '<path d="M4 20 19 5m-7 13L6 12m4-2 7-7h4v4l-7 7"/>')}
     </div>
-    <div class="conversation" hidden><div class="exchange"><div class="kicker"></div><h3></h3><p></p><button>Continue</button></div></div>`
+    <div class="conversation" hidden><div class="exchange" role="dialog" aria-labelledby="dialogue-heading" aria-describedby="dialogue-text"><div class="kicker"></div><h3 id="dialogue-heading"></h3><p id="dialogue-text"></p><button>Continue</button></div></div>`
   const get = (s) => root.querySelector(s)
   const dest = get('.dest'),
     dist = get('.dest small'),
@@ -304,7 +308,16 @@ export function playWorld(root, chapter, run, opts) {
   const w = world
   const minimap = get('.radar'),
     paint = radar(minimap, w)
-  renderer = view(root, w, opts.reduced) || atlas(root, w)
+  renderer = opts.view?.(root, w, opts.reduced) || atlas(root, w)
+  function setView(flat, view) {
+    if (flat === !!renderer.flat) return true
+    const replacement = flat ? atlas(root, w) : view?.(root, w, opts.reduced)
+    if (!replacement) return false
+    renderer.destroy()
+    renderer = replacement
+    input.reset()
+    return true
+  }
   const touch = () => root.classList.contains('touch')
   get('.exchange button').onclick = () => {
     w.proceed()
@@ -359,12 +372,13 @@ export function playWorld(root, chapter, run, opts) {
         get('.exchange p').textContent = body
         get('.exchange button').innerHTML =
           (type === 'fail' ? 'Retry from checkpoint' : 'Continue') + ' ' + icon('next')
+        get('.exchange').scrollTop = 0
+        get('.exchange button').focus({ preventScroll: true })
         input.reset()
       }
     }
     if (renderer.lost?.()) {
-      renderer.destroy()
-      renderer = atlas(root, w)
+      setView(true)
       w.message('Switched to the overhead view. Your mission is still active.', 5)
     }
     renderer.draw(dt, input.yaw, input.tilt)
@@ -456,7 +470,7 @@ export function playWorld(root, chapter, run, opts) {
     notice.classList.toggle('present', !!hint)
     const move = touch() ? 'Drag the stick to move' : 'W A S D   /   Arrows   ·   Move'
     const key = touch() ? 'Tap ' : 'E   ·   '
-    let guide = touch() ? move : 'WASD   Move     ·     Drag   Look'
+    let guide = touch() || renderer.flat ? move : 'WASD   Move     ·     Drag   Look'
     if (battle(v) || (v === 'recover' && (!reach || w.threat)))
       guide = touch() ? 'Hold Strike  ·  Dodge on red' : 'Hold E to strike   ·   Shift to dodge'
     else if (v === 'leap')
@@ -465,7 +479,7 @@ export function playWorld(root, chapter, run, opts) {
     else if (w.prompt === 'Cast')
       guide =
         distance(p, t) > (v === 'scan' ? w.range : 12) ? move : touch() ? 'Tap Cast' : 'F   ·   Throw compass'
-    else if (reach && w.prompt !== 'Strike')
+    else if (reach && w.prompt && w.prompt !== 'Strike')
       guide = touch() && w.prompt === 'Touch' ? 'Tap the gold button' : key + w.prompt
     else if (v === 'sneak') guide = touch() ? 'Cast blinds a watcher' : 'F   ·   Blind a watcher'
     else if (v === 'ride' || v === 'sail')
@@ -528,8 +542,12 @@ export function playWorld(root, chapter, run, opts) {
     root.dataset.distance = String(Math.round(distance(p, t)))
   }
   return {
+    get flat() {
+      return !!renderer.flat
+    },
+    setView,
     update(dt, keys) {
-      w.update(dt, input.read(dt, keys))
+      w.update(dt, input.read(dt, keys, renderer.flat))
     },
     draw,
     resume: () => input.reset(),
@@ -541,7 +559,7 @@ export function playWorld(root, chapter, run, opts) {
       return ['choose', 'recover'].includes(w.verb) ? w.leg.act : -1
     },
     notes() {
-      return `<h4>${w.mission.role}</h4><p>${talents[w.trait]}</p><div class="note"><b>${w.act.place}</b><p>${w.leg.text}</p>${w.hint}</div>`
+      return `<p class="specialty"><b>${w.mission.role}</b> · ${talents[w.trait]}</p><div class="note"><b>${w.act.place}</b><p>${get('.objective h3').textContent || w.leg.text}</p>${get('.objective p').textContent || w.hint}</div>`
     },
     destroy() {
       score(null, 1)

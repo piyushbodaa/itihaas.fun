@@ -788,6 +788,137 @@ test('a gamepad can start, pause and resume, and a wrong mission link says so', 
   await expect.poll(() => page.evaluate(() => window.tones)).toContain(JUMP)
 })
 
+// Navigation, storage and media regressions from the live site review.
+test('find a mission across classes, review restored notes and return to the same search', async ({
+  page,
+}) => {
+  await page.evaluate(
+    (key) => localStorage.setItem(key, JSON.stringify({ stars: { 'hees1-3': 2 } })),
+    saveKey,
+  )
+  await page.reload()
+  await page.click('#select')
+  await page.focus('[data-grade="6"]')
+  await page.keyboard.press('ArrowRight')
+  await expect(page.locator('[data-grade="7"]')).toBeFocused()
+  const search = page.getByRole('searchbox')
+  await search.fill('not a chapter')
+  await page.getByRole('button', { name: 'Clear search' }).click()
+  await expect(search).toBeFocused()
+  await search.fill('Hill fort courier')
+  await expect(page.locator('.list [data-id]')).toHaveCount(1)
+  await expect(page.locator('[data-id="hees1-3"] img')).toHaveAttribute('src', '/thumbs/15.webp')
+  const notes = page.locator('[data-notes="hees1-3"]')
+  await notes.click()
+  await expect(page.locator('.records')).toContainText(stories[14].stops[2].story)
+  await page.keyboard.press('Escape')
+  await expect(notes).toBeFocused()
+  await expect(search).toHaveValue('Hill fort courier')
+  await page.click('#popup [data-do="sources"]')
+  await page.click('[data-do="back"]')
+  await expect(search).toHaveValue('Hill fort courier')
+  expect(await data(page)).toEqual({ stars: { 'hees1-3': 2 } })
+  await page.click('[data-id="hees1-3"]')
+  await expect(page.locator('.film-name h2')).toHaveText('The hill fort dispatch')
+})
+
+test('help returns to the journal, and selecting the active chapter preserves the scene', async ({
+  page,
+}) => {
+  await resume(page, 'fees1-4', { relics: 1 })
+  const canvas = await page.locator('.vista').elementHandle()
+  await expect(page.locator('#score')).toHaveText('1')
+  await page.keyboard.press('j')
+  const button = page.locator('#popup [data-do=help]')
+  await button.click()
+  await expect(page.locator('#help')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(button).toBeFocused()
+  await expect(page.locator('.records')).toContainText(stories[0].stops[0].story)
+  await page.keyboard.press('j')
+  await expect(page.locator('#popup')).toBeHidden()
+  await page.click('#hud [data-do=chapters]')
+  await page.click('[data-id="fees1-4"]')
+  await expect(page.locator('#popup')).toBeHidden()
+  expect(await canvas.evaluate((el) => el.isConnected)).toBe(true)
+})
+
+test('film seeking works from the keyboard while paused without moving into the game', async ({ page }) => {
+  await page.click('#begin')
+  const video = page.locator('video')
+  if (!(await video.evaluate((v) => v.canPlayType('video/mp4; codecs="avc1.42E01E"')))) {
+    await expect(page.locator('.fallback')).toBeVisible()
+    return
+  }
+  await expect.poll(() => video.evaluate((v) => v.currentTime)).toBeGreaterThan(0)
+  await page.click('.toggle-film')
+  const seek = page.getByRole('slider', { name: 'Seek story' })
+  await seek.focus()
+  await page.keyboard.press('Home')
+  await page.keyboard.press('ArrowRight')
+  await expect.poll(() => video.evaluate((v) => v.currentTime)).toBeCloseTo(5, 1)
+  await expect(video).toHaveJSProperty('paused', true)
+  await expect(seek).toHaveAttribute('aria-valuetext', /^0:05/)
+  await page.keyboard.press('ArrowLeft')
+  await expect(page.locator('.subtitle-track div')).toHaveText(films[0].lines[0])
+})
+
+test('changing views preserves the mission and respects the saved preference', async ({ page }) => {
+  await resume(page, 'fees1-4')
+  await expect(page.locator('.vista')).toHaveAttribute('data-engine', /three/i)
+  const before = await data(page)
+  await page.click('#pause')
+  await page.click('#change-view')
+  await expect(page.locator('.vista')).toHaveAttribute('aria-label', 'Overhead mission view')
+  await page.reload()
+  await page.click('#begin')
+  await expect(page.locator('.vista')).toHaveAttribute('aria-label', 'Overhead mission view')
+  expect(
+    await page.evaluate(() =>
+      performance.getEntriesByType('resource').some((r) => /three-(renderer|core)-/.test(r.name)),
+    ),
+  ).toBe(false)
+  await page.click('#pause')
+  await page.click('#change-view')
+  await expect(page.locator('.vista')).toHaveAttribute('data-engine', /three/i)
+  expect(await data(page)).toEqual(before)
+})
+
+test('a missing 3D bundle still leaves an interactive overhead mission', async ({ page }) => {
+  await page.route(/\/assets\/view-[^/]+\.js$|\/world\/view\.js/, (route) => route.abort())
+  await page.click('#begin')
+  await page.click('.skip')
+  await expect(page.locator('.vista')).toHaveAttribute('aria-label', 'Overhead mission view')
+  await page.keyboard.down('w')
+  await expect.poll(async () => Number(await page.getAttribute('#field', 'data-distance'))).toBeLessThan(7)
+  await page.keyboard.up('w')
+})
+
+test('storage failures and unavailable gamepads do not block play or lose in-tab progress', async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    navigator.getGamepads = () => {
+      throw new DOMException('disallowed', 'SecurityError')
+    }
+    Storage.prototype.setItem = () => {
+      throw new DOMException('full', 'QuotaExceededError')
+    }
+  })
+  await page.goto('/?test=storage#palette=null')
+  await page.click('#begin')
+  await page.click('.skip')
+  await expect(page.locator('.vista')).toBeVisible()
+  await page.click('#pause')
+  await expect(page.locator('#save-warning')).toBeVisible()
+  await expect(page.locator('#save-warning')).toContainText('only in this tab')
+  await page.click('#paused [data-do=home]')
+  await expect(page.locator('#begin')).toContainText('Continue Journey')
+  await page.click('#begin')
+  await expect(page.locator('.vista')).toBeVisible()
+  expect(await data(page)).toBeNull()
+})
+
 // Run the accelerated renders last so they do not compete with real-time input tests.
 test('play all 47 missions and save every chapter when WebGL is unavailable', async ({ page }) => {
   test.setTimeout(240000)

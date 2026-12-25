@@ -2,7 +2,7 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>Itihaas · A Journey Through Time</title>
     <meta
       name="description"
@@ -32,12 +32,16 @@
     <div id="backdrop"></div>
     <main>
       <div id="title" class="screen show">
+        <div class="frame" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
         <div class="menu">
           <div class="crest" aria-hidden="true"><i></i><span data-seal></span><i></i></div>
           <h1>Itihaas</h1>
           <div class="subtitle">A Journey Through Time</div>
+          <p id="premise">
+            Travel through history with Mira to restore the lost pages of her grandmother’s journal.
+          </p>
+          <div id="invitation" hidden></div>
           <div class="actions">
-            <div id="invitation" class="kicker" hidden></div>
             <button id="begin" class="plate gold" data-do="begin">
               <span data-icon="play"></span><span id="begin-label">Begin Journey</span>
             </button>
@@ -46,7 +50,7 @@
             </button>
             <div class="menu-links">
               <button class="quiet learn" data-do="trailer">
-                <span data-icon="play"></span>Watch Trailer
+                <span data-icon="film"></span>Watch Trailer
               </button>
               <button class="quiet learn" data-do="help"><span data-icon="help"></span>How to Play</button>
             </div>
@@ -54,6 +58,7 @@
         </div>
         <footer>
           <button class="quiet" data-do="sources"><span data-icon="book"></span>NCERT · Classes 6–12</button>
+          <button id="journey-progress" class="quiet" data-do="chapters" hidden></button>
           <a class="quiet" href="https://github.com/piyushbodaa/itihaas.fun" target="_blank" rel="noopener"
             ><span data-icon="github"></span>GitHub</a
           >
@@ -77,6 +82,7 @@
           <button class="plate gold" data-do="resume">Resume</button>
           <button id="replay-story" class="plate" data-do="replay-film">Replay story</button>
           <button id="restart" class="plate" data-do="restart">Restart chapter</button>
+          <button id="change-view" class="quiet" data-do="view" hidden></button>
           <button class="quiet" data-do="home">Main menu</button>
           <p class="leave fine" hidden>Press Q to go back to Game Vibes</p>
         </div>
@@ -101,32 +107,56 @@
         </div>
       </div>
       <div id="help" class="screen veil" role="dialog" aria-modal="true" aria-labelledby="help-title">
-        <div class="panel small">
-          <h2 id="help-title">How to play</h2>
-          <div class="instructions">
-            <p>
-              <b>Join Mira.</b> Her grandmother’s journal has gone blank. Each chapter starts with a short
-              film. Use the controls to pause, replay or skip it.
-            </p>
-            <p>
-              <b>Move your character.</b> Use WASD, the arrow keys or the touch stick. Drag to look around.
-              Follow the gold marker. Approach a person or object and press E or tap the action button.
-            </p>
-            <p>
-              <b>Defend the journal.</b> Hold E to chain staff strikes. Press Space to jump, then strike to
-              slam. Shift dodges a red warning ring. F sends out your returning compass. On a boat or horse,
-              dodge becomes a boost.
-            </p>
-            <p>
-              <b>Use the evidence.</b> Listen to witnesses. At a fork, walk to a banner and confirm. Find
-              spinning compasses for notes and health. A wrong find or route costs a star. Every objective
-              saves automatically.
-            </p>
-            <p class="keys">
-              Esc pauses. J opens the journal. M toggles sound. The ink creatures and time travel are
-              imaginary. The journal links to the history.
-            </p>
+        <div class="panel guide">
+          <div class="dialog-heading">
+            <h2 id="help-title">How to play</h2>
+            <button class="circle" id="dismiss-help" aria-label="Close help">
+              <span data-icon="close"></span>
+            </button>
           </div>
+          <p>
+            Follow the gold marker to restore Mira’s journal. Each chapter starts with a short film you can
+            pause, replay or skip.
+          </p>
+          <div class="instructions">
+            <div>
+              <h3><span data-icon="compass"></span> Explore</h3>
+              <dl>
+                <dt>Move</dt>
+                <dd><kbd>WASD</kbd> or arrows</dd>
+                <dt>Look around</dt>
+                <dd>Drag the scene</dd>
+                <dt>Interact up close</dt>
+                <dd><kbd>E</kbd> or tap the action</dd>
+                <dt>Journal &amp; hints</dt>
+                <dd><kbd>J</kbd></dd>
+                <dt>Pause / mute</dt>
+                <dd><kbd>Esc</kbd> / <kbd>M</kbd></dd>
+              </dl>
+              <p>On touch screens, drag the left stick to move and tap the buttons on the right to act.</p>
+            </div>
+            <div>
+              <h3><span data-icon="shield"></span> Defend</h3>
+              <dl>
+                <dt>Staff strikes</dt>
+                <dd>Hold <kbd>E</kbd> or Strike</dd>
+                <dt>Jump</dt>
+                <dd><kbd>Space</kbd></dd>
+                <dt>Ground slam</dt>
+                <dd>Jump, then strike</dd>
+                <dt>Dodge / boost</dt>
+                <dd><kbd>Shift</kbd></dd>
+                <dt>Cast compass</dt>
+                <dd><kbd>F</kbd> or right-click</dd>
+              </dl>
+              <p>Dodge red rings before the ink shades attack. On a horse or boat, use Boost to speed up.</p>
+            </div>
+          </div>
+          <p class="guide-tip">
+            <b>At a fork,</b> walk to a banner and confirm your answer. A wrong choice or find costs a star.
+            Collect spinning compasses for clues and health.
+          </p>
+          <p class="fine" id="save-info">Completed objectives save automatically in this browser.</p>
           <button class="plate gold" data-do="close-help">Got it</button>
         </div>
       </div>
@@ -153,6 +183,7 @@
       </nav>
     </main>
     <dialog id="popup" aria-labelledby="popup-title"></dialog>
+    <div id="save-warning" role="status" hidden></div>
     <div id="notice" role="status"></div>
     <script type="module" src="/src/game.js"></script>
   </body>

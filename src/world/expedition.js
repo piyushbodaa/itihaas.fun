@@ -167,10 +167,18 @@ export function resumeMission(chapter, run) {
     run.fails = 0
   }
   run.fails = Math.max(0, run.fails | 0)
-  run.found = layout(chapter.art).steps[run.leg].act
+  const leg = layout(chapter.art).steps[run.leg]
+  run.found = leg.act
   run.legacy = clamp(run.legacy | 0, 0, 3)
   run.relics = (run.relics | 0) & 7
-  run.rejected = (run.rejected | 0) & 7
+  // A stale or damaged save must never disable the only correct answer.
+  const correct =
+    leg.verb === 'choose'
+      ? leg.points.findIndex((p) => p.correct)
+      : leg.verb === 'recover'
+        ? leg.points.findIndex((p) => p.model === leg.correct)
+        : -1
+  run.rejected = correct < 0 ? 0 : run.rejected & ((1 << leg.points.length) - 1) & ~(1 << correct)
 }
 
 const combatTips = {

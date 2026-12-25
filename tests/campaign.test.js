@@ -117,3 +117,18 @@ test('continuing skips finished chapters and two tabs keep each other’s progre
   assert.equal(mine.runs[b.id].leg, 4)
   assert.equal(mine.stars[c.id], 3)
 })
+
+import { matches } from '../src/library.js'
+
+test('search matches roles, places, apostrophes and exact class and chapter numbers', () => {
+  assert.deepEqual(matches('hill fort courier'), [stories[14]])
+  assert.equal(matches('Dholavira').includes(stories[2]), true)
+  assert.equal(matches("India's Cultural Roots").includes(stories[3]), true)
+  assert.deepEqual(
+    matches('Class 6'),
+    stories.filter((s) => s.grade === 6),
+  )
+  assert.deepEqual(matches('Class 12 theme 11'), [stories[45]])
+  assert.deepEqual(matches('Class 6 Chapter 4'), [stories[0]])
+  assert.deepEqual(matches('???'), [])
+})

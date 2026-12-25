@@ -5,6 +5,8 @@ import { missions } from './world/missions.js'
 import { films } from './films.js'
 import { unitLabel } from './sources.js'
 
+const clock = (seconds) => Math.floor(seconds / 60) + ':' + String(Math.floor(seconds % 60)).padStart(2, '0')
+
 export function playFilm(field, chapter, quest, muted, done, preview = false, onMute = null) {
   const id = chapter.art
   const { lines, cuts } = preview
@@ -35,7 +37,11 @@ export function playFilm(field, chapter, quest, muted, done, preview = false, on
       <button class="circle toggle-film"></button>
       <button class="circle again" title="${replayLabel}" aria-label="${replayLabel}">${icon('restart')}</button>
       <button class="quiet play-film" hidden>${icon('play')} Play film</button>
-      <progress aria-label="${progressLabel}" max="${duration}" value="0"></progress>
+      <div class="timeline">
+        <progress aria-label="${progressLabel}" max="${duration}" value="0" hidden></progress>
+        <input type="range" min="0" max="${duration}" step="0.1" value="0" aria-label="Seek ${preview ? 'trailer' : 'story'}">
+        <span class="timecode" aria-hidden="true"></span>
+      </div>
       <button class="quiet skip">${preview ? 'Back to menu' : 'Skip story'} ${icon('next')}</button>
     </div>`
   const get = (s) => field.querySelector(s)
@@ -46,6 +52,8 @@ export function playFilm(field, chapter, quest, muted, done, preview = false, on
     resume = get('.play-film'),
     captions = get('.subtitle-track div')
   const progress = get('progress'),
+    seek = get('input'),
+    timecode = get('.timecode'),
     shot = get('.shot')
   if (preview) {
     get('.film-name').hidden = true
@@ -78,7 +86,11 @@ export function playFilm(field, chapter, quest, muted, done, preview = false, on
     caption(i)
     video.poster = slides[i]
     if (stalled) shot.style.background = `url(${slides[i]}) ${video.style.objectPosition || 'center'} / cover`
-    progress.value = cuts[i]
+    seek.hidden = true
+    progress.hidden = false
+    progress.max = lines.length
+    progress.value = i + 1
+    timecode.textContent = i + 1 + ' / ' + lines.length
     again.hidden = i === 0
     play.innerHTML =
       (i === lines.length - 1 ? (preview ? 'Main menu' : 'Start playing') : 'Continue') + ' ' + icon('next')
@@ -118,17 +130,18 @@ export function playFilm(field, chapter, quest, muted, done, preview = false, on
     if (active && manual && stalled) resume.hidden = false
   }
   function playFilmAgain() {
+    video.currentTime = cuts[Math.max(0, slide)]
     manual = stalled = paused = false
     slide = -1
     resume.hidden = true
     again.hidden = false
+    seek.hidden = false
+    progress.hidden = true
     video.style.opacity = ''
     shot.style.background = ''
     play.className = 'circle toggle-film'
     field.classList.remove('fallback')
     field.classList.toggle('preview', preview)
-    cancelAnimationFrame(timer)
-    update()
     sync()
   }
   function timeout() {
@@ -139,11 +152,14 @@ export function playFilm(field, chapter, quest, muted, done, preview = false, on
   }
   function sync() {
     if (manual || !active) return
+    cancelAnimationFrame(timer)
     if (video.ended && !suspended) return end()
     if (paused || suspended) {
       clearTimeout(wait)
       video.pause()
+      displayTime()
     } else {
+      update()
       timeout()
       video.play().catch((err) => {
         if (!active || suspended || manual || err.name === 'AbortError') return
@@ -156,11 +172,22 @@ export function playFilm(field, chapter, quest, muted, done, preview = false, on
     }
     controls()
   }
-  function update() {
-    if (!active || manual) return
+  function displayTime() {
+    if (manual || !active) return
     const time = video.currentTime
-    progress.value = time
+    const total = Number.isFinite(video.duration) && video.duration > 0 ? video.duration : duration
+    const label = clock(time) + ' / ' + clock(Math.round(total))
+    if (timecode.textContent !== label) {
+      timecode.textContent = label
+      seek.setAttribute('aria-valuetext', label)
+    }
+    if (Number(seek.max) !== total) seek.max = total
+    if (Math.abs(seek.valueAsNumber - time) >= 0.05) seek.value = time
     caption(cuts.findLastIndex((c) => c <= time))
+  }
+  function update() {
+    if (!active || manual || paused || suspended) return
+    displayTime()
     timer = requestAnimationFrame(update)
   }
   function end() {
@@ -179,14 +206,16 @@ export function playFilm(field, chapter, quest, muted, done, preview = false, on
     paused = false
     sync()
   }
-  progress.onclick = (e) => {
+  seek.oninput = () => {
     if (manual || !active) return
-    const rect = progress.getBoundingClientRect()
-    const total = Number.isFinite(video.duration) && video.duration > 0 ? video.duration : duration
-    const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / (rect.width || 1)))
-    video.currentTime = ratio * total
-    progress.value = video.currentTime
-    caption(cuts.findLastIndex((c) => c <= video.currentTime))
+    video.currentTime = seek.valueAsNumber
+    displayTime()
+  }
+  seek.onkeydown = (event) => {
+    if (!['ArrowLeft', 'ArrowRight'].includes(event.key)) return
+    event.preventDefault()
+    seek.valueAsNumber = video.currentTime + (event.key === 'ArrowLeft' ? -5 : 5)
+    seek.oninput()
   }
   play.onclick = toggle
   skip.onclick = end
@@ -198,8 +227,8 @@ export function playFilm(field, chapter, quest, muted, done, preview = false, on
   resume.onclick = playFilmAgain
   video.onplaying = () => clearTimeout(wait)
   video.onwaiting = timeout
+  video.onseeked = displayTime
   video.src = preview ? '/trailer.mp4' : '/film/' + id + '.mp4'
-  update()
   sync()
   return {
     toggle,
@@ -216,7 +245,13 @@ export function playFilm(field, chapter, quest, muted, done, preview = false, on
       active = false
       clearTimeout(wait)
       cancelAnimationFrame(timer)
-      video.onerror = video.oncanplay = video.onended = video.onwaiting = video.onplaying = null
+      video.onerror =
+        video.oncanplay =
+        video.onended =
+        video.onwaiting =
+        video.onplaying =
+        video.onseeked =
+          null
       video.pause()
       video.removeAttribute('src')
       video.load()

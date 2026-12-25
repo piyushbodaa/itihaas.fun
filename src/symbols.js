@@ -1,4 +1,8 @@
 const paths = {
+  film: '<circle cx="12" cy="12" r="9.5"/><path fill="currentColor" stroke="none" d="M9.5 7.5v9l7-4.5z"/>',
+  search: '<circle cx="10" cy="10" r="6.75"/><path d="m15 15 6 6"/>',
+  shield: '<path d="M12 2 3.5 5v5c0 6 4 10 8.5 12 4.5-2 8.5-6 8.5-12V5Z"/><path d="M12 6v11m-4-7 4-4 4 4"/>',
+  layers: '<path d="m12 3 10 5-10 5L2 8zM2 12l10 5 10-5M2 16l10 5 10-5"/>',
   sound: '<path d="m3 9 4 0 5-4v14l-5-4H3z"/><path d="M16 8a6 6 0 0 1 0 8m3-11a10 10 0 0 1 0 14"/>',
   mute: '<path d="m3 9 4 0 5-4v14l-5-4H3zM16 9l6 6m0-6-6 6"/>',
   expand: '<path d="M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5"/>',
